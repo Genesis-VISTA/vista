@@ -24,6 +24,9 @@ and find their work there after a reboot or an upgrade.
   streams; a Keycloak redirect URI; certificate verification for both Holly upstreams.
 - **Operations**: an upgrade runbook (announce, drain, restart; startup recovery resumes
   work) and health and usage in Holly's Prometheus and Grafana.
+- **A tunnel test before the route**: the real install tried through an SSH tunnel with the
+  development sign-in, so everything but the Obsidian route is checked first; switched to
+  Obsidian before acceptance.
 
 ## Capabilities
 

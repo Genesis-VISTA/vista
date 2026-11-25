@@ -12,6 +12,7 @@ one lands in deploy/holly/ANSIBLE-HANDOFF.md in the same commit that needs it.
 - [ ] 1.3 `build-image.sh` takes a release tag, refuses a dirty tree, passes `--base-path` to the UI build, and records the tag for the version route; verify by building and calling `/version`
 - [ ] 1.4 `vista.env.example` split into non-secret env and a root-owned secrets file (encryption key, MCP secret, Slack tokens, server model key); verify the hosted startup refusal from multi-user-hosted 1.3 fires when the secrets file is missing
 - [ ] 1.5 Start `deploy/holly/ANSIBLE-HANDOFF.md`: one entry per host change (what, the exact command or file with its repo source and target, how to check it after a reboot), beginning with this group's units, `storage.conf` and the `vista` account; verify every sudo step in the README has an entry
+- [ ] 1.6 Dev-sign-in test mode on Holly (design D8): README steps that start `scripts/dev-gateway.py` on Holly's loopback and set the backend's issuer and sign-out to it; verify by signing in as `alice` and `bob` through `ssh -L 3100:localhost:3100 holly` and running a chat on Beam and a dry-run Odo job (hands-on)
 
 ## 2. TLS front (needs 1)
 
@@ -39,5 +40,5 @@ one lands in deploy/holly/ANSIBLE-HANDOFF.md in the same commit that needs it.
 
 ## 7. Two-user acceptance (needs multi-user-hosted complete, 1, 2, 4, 5, 6)
 
-
+- [ ] 7.0 Switch from the dev sign-in to Obsidian (issuer, sign-out address, stop the dev gateway) from the README; verify `/version` reports no dev issuer and `:3100` is closed on Holly (hands-on, before 7.1)
 - [ ] 7.1 Two researchers sign in through Obsidian; check isolation, an Odo job with a watch, Slack link, collaboration publish, Beam stopped and started; verify with a written checklist ticked by Sam (hands-on, not in PR CI)

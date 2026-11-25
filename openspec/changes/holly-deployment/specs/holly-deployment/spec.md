@@ -21,6 +21,12 @@ addresses. Researchers SHALL reach VISTA only at its Obsidian address, after sig
 - **WHEN** a machine other than Obsidian's gateway connects to VISTA's TLS port
 - **THEN** the firewall drops it
 
+#### Scenario: Before the route is live
+
+- **GIVEN** the Obsidian route is not live yet
+- **WHEN** the install is tried with the development sign-in
+- **THEN** it is reached only through an SSH tunnel to Holly's loopback, and the development sign-in is replaced by Obsidian's before the two-user acceptance
+
 ### Requirement: Signed in through the browser
 
 The Obsidian route SHALL sign a researcher in with Keycloak in the browser and keep a session,

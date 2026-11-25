@@ -69,13 +69,28 @@ an IP SAN for both upstreams.
 ZFS snapshots of the data dataset every night, kept 14 days, plus a weekly `sqlite3 .backup`
 copy to `/proj` for off-box restore. Restore steps in the README, rehearsed once.
 
+### D8. A tunnel test before the route
+
+Until the Obsidian route is live, the Holly install is tried through an SSH tunnel
+(`ssh -L 3100:localhost:3100 holly`) with `scripts/dev-gateway.py` running on Holly in front of
+the UI and the backend's issuer pointed at it, as `./launch.sh --hosted` does. People sign in as
+`alice`/`bob` against the real install: Beam on loopback, Odo, the service account, the data
+dataset. It is temporary and dev-only: switching to Obsidian means setting the issuer to
+Obsidian's realm and the sign-out address to its gateway's logout, and stopping the dev gateway,
+written as a README step. It exercises H1, H2 (the TLS front through the tunnel), H4 and H6
+before H5. What it cannot prove (Obsidian's login and redirect URI, the gateway's real headers
+and `proxy_ssl_verify`, the firewall seen from Obsidian) stays in H7. Decided with Sam,
+2026-11-25. *Alternatives:* waiting for the route (holds everything on another team's queue), or
+a pasted real token (needs a header injector, proves no more).
+
 ## Delivery plan
 
 ```
 needs multi-user-hosted G1, G2 ──► H1 unit + image + handoff file ──► H2 TLS front + firewall (sudo)
 ask now ───────────────────────────────────────────► H5 route at /vista/ui ◆ Jesse / Obsidian admins
 H1 ──► H4 data + backups (sudo)                    H1 ──► H6 runbook + metrics
-multi-user-hosted complete + H1–H6 ──► H7 two-user acceptance through Obsidian ◆ Sam
+H1 ──► H1.6 tunnel test (dev sign-in, D8): H2, H4, H6 tried before the route
+multi-user-hosted complete + H1–H6 ──► H7 switch to Obsidian, then two-user acceptance ◆ Sam
 H7 ──► H3 finish the handoff note ──► ◆ change 2 done ──► follow-up: Ansible (Lawrence)
 ```
 
