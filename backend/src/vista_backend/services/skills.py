@@ -980,6 +980,9 @@ async def copy_on_write(
     """
     if skill.user_id is not None:
         return skill
+    # Read now: a failed commit below rolls back and expires `skill`, and an
+    # async session cannot load an expired attribute when the 409 is written.
+    name = skill.name
     path = new_storage_path()
     src = settings.data_dir / skill.path
     await asyncio.to_thread(shutil.copytree, src, settings.data_dir / path)
@@ -1007,7 +1010,7 @@ async def copy_on_write(
         if is_name_clash(e):
             raise HTTPException(
                 status_code=409,
-                detail=f"{skill.name} is bundled with VISTA, and this database "
+                detail=f"{name} is bundled with VISTA, and this database "
                 "cannot hold a copy of it under the same name; import a copy "
                 "under another name instead.",
             ) from e

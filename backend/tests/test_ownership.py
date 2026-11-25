@@ -11,10 +11,8 @@ and a pre-change database through `db.db` directly.
 import shutil
 import sqlite3
 import uuid
-from unittest.mock import patch
 
 import pytest
-from fastapi import HTTPException
 from sqlalchemy import MetaData, Table
 from sqlalchemy.schema import CreateTable
 from sqlmodel import SQLModel, select
@@ -680,10 +678,13 @@ async def test_replacing_files_of_a_bundled_skill_is_the_editors_copy_only(
 async def test_a_database_with_the_old_global_name_key_refuses_the_copy_clearly(
     session, alice, bob
 ):
-    """A desktop DB made before multi-user keeps `uq_skill_name`: no copy fits."""
-    from sqlalchemy.exc import IntegrityError
-
-    from vista_backend.services import skills as skills_service
+    """
+    A desktop DB made before multi-user keeps its unique skill name: no copy
+    fits, and the edit answers 409 with the reason. Through the real route and
+    a real constraint: the failed commit rolls back and expires the bundled
+    row, which once turned the 409 into a 500 (found by the 14.2 package run).
+    """
+    from sqlalchemy import text
 
     folder = settings.data_dir / "skills" / "hello-odo"
     folder.mkdir(parents=True)
@@ -691,22 +692,15 @@ async def test_a_database_with_the_old_global_name_key_refuses_the_copy_clearly(
         "---\nname: hello-odo\ndescription: Ships.\n---\n\nBody.\n", encoding="utf-8"
     )
     session.add(_bundled_skill("hello-odo"))
+    # The rule an old `vista.db` still has: one skill per name, whoever's.
+    await session.exec(text("CREATE UNIQUE INDEX uq_skill_name ON skill (name)"))
     await session.commit()
     with api_client(session) as (client, _):
-        await client.get("/skills", headers=bob)
-    bob_user = await _user(session, "bob")
-    glob = await skills_service.get_skill(session, "hello-odo", bob_user)
-
-    async def clash(*a, **k):
-        raise IntegrityError(
-            "INSERT", {}, Exception("UNIQUE constraint failed: skill.name")
+        r = await client.patch(
+            "/skills/hello-odo", json={"description": "Bob's."}, headers=bob
         )
-
-    with patch.object(skills_service, "commit_skill_files", clash):
-        with pytest.raises(HTTPException) as err:
-            await skills_service.copy_on_write(session, glob, bob_user)
-    assert err.value.status_code == 409
-    assert "cannot hold a copy of it under the same name" in err.value.detail
+    assert r.status_code == 409, r.text
+    assert "cannot hold a copy of it under the same name" in r.json()["detail"]
 
 
 # --- Every owned row has an owner (decision 6 B, 2026-11-25) -----------------
