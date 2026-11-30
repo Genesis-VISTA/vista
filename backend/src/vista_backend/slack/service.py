@@ -34,8 +34,6 @@ from ..agents.inference import (
     MissingInferenceCredential,
     MissingInferenceModel,
     ServerModelUnavailable,
-    require_inference_credential,
-    resolve_inference_target,
 )
 from ..config import settings
 from ..db.schemas import (
@@ -476,13 +474,12 @@ class SlackService:
         Raise `MissingInference*` unless there is a model to send to, or
         `ServerModelUnavailable` while it is down, as the app checks.
         """
-        from ..services.inference_probe import require_server_model
+        from ..services.inference_probe import require_model_reachable
 
         async with chat_run_module.session_factory() as db:
             local = await local_settings.get_public(db)
             await db.commit()
-        require_inference_credential(local, model)
-        await require_server_model(resolve_inference_target(local, model).provider)
+        await require_model_reachable(local, model)
 
     async def _send(
         self,

@@ -27,7 +27,7 @@ from pydantic_ai.messages import (
     ToolCallPart,
     ToolReturnPart,
 )
-from vista_backend.services import background_tasks, chat_run, inbox
+from vista_backend.services import background_tasks, chat_run, inbox, inference_probe
 from vista_backend.services.job_records import SubmitWatcher
 from vista_backend.slack import confirm, format, gate, limits, relay, service, store
 from vista_backend.slack.events import Action, HomeOpened, Message
@@ -231,7 +231,11 @@ def _answers(slack, channel="DU1", thread="10.0") -> list[str]:
 @pytest.fixture
 def credential(monkeypatch):
     """The install has a model to send to."""
-    monkeypatch.setattr(service, "require_inference_credential", lambda *a: None)
+
+    async def reachable(*a):
+        return None
+
+    monkeypatch.setattr(inference_probe, "require_model_reachable", reachable)
 
 
 async def test_a_dm_runs_a_slack_turn(env, on, slack, session, credential):

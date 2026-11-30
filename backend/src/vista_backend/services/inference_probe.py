@@ -18,6 +18,7 @@ import httpx
 
 from ..agents.inference import (
     InferenceTarget,
+    MissingInferenceModel,
     ServerModelUnavailable,
     require_inference_credential,
 )
@@ -115,7 +116,16 @@ async def require_model_reachable(local: Any, model: str | None) -> InferenceTar
     provider: what every place that starts a turn checks first (the app's send,
     a debate, Slack).
     """
-    target = require_inference_credential(local, model)
+    try:
+        target = require_inference_credential(local, model)
+    except MissingInferenceModel as missing:
+        # The server's model name comes from its listing (`listed_model`), which
+        # nothing has fetched yet on the first turn after a start: probe, which
+        # refuses while it is down, and resolve again.
+        if missing.provider != "server":
+            raise
+        await require_server_model("server")
+        target = require_inference_credential(local, model)
     await require_server_model(target.provider)
     return target
 

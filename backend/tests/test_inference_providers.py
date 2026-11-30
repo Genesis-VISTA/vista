@@ -79,6 +79,32 @@ async def test_with_no_model_name_set_the_server_uses_the_one_it_lists(
 
 
 @pytest.mark.anyio
+async def test_the_first_send_after_a_start_finds_the_listed_model(
+    monkeypatch, server_endpoint
+):
+    """
+    Nothing has probed yet when the first turn starts (a fresh start): the check
+    before a turn probes, rather than refusing for want of a model name (found
+    on Holly, 2026-11-30).
+    """
+    monkeypatch.setattr(settings, "deployment", "hosted")
+    monkeypatch.setattr(settings, "server_inference_model", "")
+    target = await inference_probe.require_model_reachable(_Local(), None)
+    assert (target.provider, target.model) == ("server", "openai:m")
+
+
+@pytest.mark.anyio
+async def test_with_no_model_name_a_server_that_is_down_is_unavailable(
+    monkeypatch, server_endpoint
+):
+    monkeypatch.setattr(settings, "deployment", "hosted")
+    monkeypatch.setattr(settings, "server_inference_model", "")
+    server_endpoint["up"] = False
+    with pytest.raises(inference.ServerModelUnavailable):
+        await inference_probe.require_model_reachable(_Local(), None)
+
+
+@pytest.mark.anyio
 async def test_listing_models_while_the_server_is_down_is_503_not_500(
     session, hosted, server_endpoint
 ):
