@@ -41,6 +41,17 @@ sudo podman info --format '{{.Store.GraphRoot}}'            # root's image store
 
 Record what changes a step below (root's image store, the account) in `ANSIBLE-HANDOFF.md`.
 
+What it showed on 2026-11-30:
+
+- `/scratch` is the ZFS dataset `nvme_pool/scratch`; root's image store is its own local volume
+  (`/var/lib/containers`, mounted by `fstab`), so the image outlives a reboot.
+- `vista` is uid 910, with no linger.
+- **No host firewall**: no nftables rules, iptables accepting everything. Anything listening on
+  `0.0.0.0` is reachable from the facility network, which is why every VISTA port binds
+  loopback (the step-2 pilot's UI on `0.0.0.0:3001` predates that).
+- No snapshot or backup timers, no `sqlite3` on the host, no Prometheus unit; Grafana is a
+  process on `127.0.0.1:3000`.
+
 ## 2. The service's folder
 
 ```bash

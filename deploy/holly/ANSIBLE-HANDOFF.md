@@ -59,12 +59,12 @@ uses it yet.
 
 ## 5. Root's podman image store
 
-- **What:** where root's podman keeps `vista-server`. By default `/var/lib/containers/storage`,
-  on the tmpfs root, so the image is gone after a reboot.
-- **File:** to be decided from the README's survey: either `/etc/containers/storage.conf` with
-  `graphroot` on `/scratch`, or rebuilding the image after each reboot.
-- **After a reboot:** `podman image exists vista-server:latest` (as root).
-- **Status:** open.
+- **What:** where root's podman keeps `vista-server`: `/var/lib/containers/storage`, on its own
+  local volume (`/dev/holly_local/containers`, xfs, 512 GB), which Holly's `/etc/fstab` already
+  mounts at boot. So the image survives a reboot, and nothing is changed here.
+- **After a reboot:** `findmnt /var/lib/containers` shows the volume, and
+  `sudo podman image exists vista-server:latest`.
+- **Status:** nothing to do (survey of 2026-11-30); listed so it stays true.
 
 ## 6. The account VISTA runs as
 
