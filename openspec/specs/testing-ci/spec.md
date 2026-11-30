@@ -150,3 +150,15 @@ the suite stays green while the defect stands and turns red once it is fixed.
 - **THEN** it SHALL be annotated as an expected failure (`it.fails` in Vitest, `test.fail` in Playwright) with a comment naming the cause
 - **AND** it MUST NOT assert the defective behaviour as though it were correct
 - **AND** the suite SHALL fail once the defect is fixed, so the annotation is removed
+
+### Requirement: Tenant isolation suite
+
+Hermetic PR CI SHALL run a tenant isolation suite that, for every backend route serving owned
+data, signs in two users with test-minted tokens and checks that one user's request for the
+other's data answers `404` and that listings contain only the caller's own. A route added
+without a case SHALL fail the suite.
+
+#### Scenario: A new route without a case
+
+- **WHEN** a route that takes an owned id is added and the suite has no case for it
+- **THEN** the suite fails and names the route

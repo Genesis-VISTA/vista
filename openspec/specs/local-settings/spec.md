@@ -8,26 +8,34 @@ local settings row that every part of VISTA reads, with no login and no identity
 
 ### Requirement: One settings row per installation
 
-The backend SHALL keep the researcher's settings and credentials in exactly one local
-settings row, created at startup when missing. No request SHALL need an identity: there are
-no users, no administrators and no project members. Credentials SHALL stay encrypted at rest
-and write-only tokens SHALL NOT be returned.
+The backend SHALL keep the installation's server settings in exactly one local settings row,
+created at startup when missing, and each user's settings in a row of their own (see
+`user-accounts`). On a desktop install there SHALL be exactly one user, the implicit user
+`local`, whose settings are the researcher's, so no request needs an identity. Credentials
+SHALL stay encrypted at rest and SHALL NOT be returned by any route.
 
 #### Scenario: First start
 
 - **WHEN** the backend starts with an empty database
-- **THEN** one settings row exists, and `GET /settings` returns it
+- **THEN** one settings row and the user `local` exist, and `GET /settings` returns the merged settings without credential values
 
 #### Scenario: A second start keeps it
 
 - **GIVEN** settings saved on an earlier run
 - **WHEN** the backend restarts
-- **THEN** the same settings row, with the same values, is returned and no second row exists
+- **THEN** the same settings, with the same values, are returned and no second settings row or `local` user exists
 
 #### Scenario: No identity needed
 
+- **GIVEN** a desktop install
 - **WHEN** a client calls any route without an identity header
-- **THEN** the route answers as it would for the installation's researcher
+- **THEN** the route answers as it would for the user `local`
+
+#### Scenario: Settings from before this change
+
+- **GIVEN** a desktop settings row from before user settings existed
+- **WHEN** the new version starts
+- **THEN** the researcher's fields are copied into `local`'s user settings, and every field shows the value it had
 
 ### Requirement: The installation has an identity of its own
 

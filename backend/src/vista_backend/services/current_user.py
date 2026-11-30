@@ -11,7 +11,7 @@ checked: signature against the realm's keys, issuer, `typ` `Bearer`, an allowed
 made on its first verified request. No token, or a bad one: `401`; no role:
 `403`; the realm's keys unreachable: `503`.
 
-Spec: openspec/changes/multi-user-hosted/specs/user-accounts/spec.md.
+Spec: openspec/specs/user-accounts/spec.md.
 Prior art: collaboration_server/src/vista_collaboration_server/services/identity.py
 (`TokenVerifier`, `get_user`), and `git show 301fba76^:backend/src/vista_backend/services/auth.py`.
 """
