@@ -20,6 +20,15 @@ def test_sandbox_env_has_no_server_secrets():
     assert env == {"PATH": "/bin", "HOME": "/h", "LC_ALL": "C"}
 
 
+def test_sandbox_env_keeps_the_microsandbox_store():
+    # The package launcher and the server image put microsandbox's store in
+    # MSB_HOME and load the sandbox image into it; without it the dev MCP server
+    # looks in an empty default store and tries to pull the image, so a
+    # conversation never gets its tools (found on Holly, 2026-11-30).
+    env = sandbox_env({"PATH": "/bin", "MSB_HOME": "/data/msb"})
+    assert env == {"PATH": "/bin", "MSB_HOME": "/data/msb"}
+
+
 def test_globus_pending_is_per_user():
     class Flow:
         def __init__(self, verifier: str) -> None:

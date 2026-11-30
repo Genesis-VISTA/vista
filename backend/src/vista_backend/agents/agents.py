@@ -445,14 +445,17 @@ SANDBOX_ENV_ALLOWLIST = frozenset(
 
 def sandbox_env(environ: Mapping[str, str]) -> dict[str, str]:
     """
-    The sandbox subprocess's environment: only the allowlisted names (and
-    `LC_*`), never the backend's own (`VISTA_BACKEND_*`, the encryption key,
-    model and Slack keys, `VISTA_MCP_SECRET`).
+    The sandbox subprocess's environment: only the allowlisted names, `LC_*`,
+    the dev MCP server's own `VISTA_DEV_MCP_*`, and microsandbox's `MSB_*`
+    (`MSB_HOME` is the store the package launcher and the server image load the
+    sandbox image into; without it the server finds no image and tries to pull
+    one). Never the backend's own (`VISTA_BACKEND_*`, the encryption key, model
+    and Slack keys, `VISTA_MCP_SECRET`).
     """
     return {
         k: v
         for k, v in environ.items()
-        if k in SANDBOX_ENV_ALLOWLIST or k.startswith(("LC_", "VISTA_DEV_MCP_"))
+        if k in SANDBOX_ENV_ALLOWLIST or k.startswith(("LC_", "VISTA_DEV_MCP_", "MSB_"))
     }
 
 
