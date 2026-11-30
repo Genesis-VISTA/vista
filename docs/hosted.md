@@ -40,7 +40,7 @@ Set these in the backend's environment. Every name below is read from the code
 | `VISTA_DATA_DIR` | The data folder (database, sandbox volumes, knowledge bases, secrets). |
 | `VISTA_BACKEND_ALLOWED_CLUSTERS` | Comma-separated clusters (`odo`, `frontier`, `lux`, `perlmutter`) this server supports. Unset: Odo alone. See [HPC clusters](hpc.md). |
 | `VISTA_BACKEND_SERVER_INFERENCE_URL` | The server's own OpenAI-compatible model endpoint, offered to everyone as the *Server* provider. Default `http://127.0.0.1:8100/v1`. |
-| `VISTA_BACKEND_SERVER_INFERENCE_MODEL` | Its model name. Default `default`. |
+| `VISTA_BACKEND_SERVER_INFERENCE_MODEL` | Its model name. Empty (the default): the first model the endpoint lists. |
 | `VISTA_BACKEND_SERVER_INFERENCE_KEY` | Its key, if it wants one. |
 | `VISTA_BACKEND_SANDBOXES_PER_USER` | Most agent sandboxes one user may have at once. Default 4. |
 | `VISTA_BACKEND_SANDBOXES_TOTAL` | Most in all. Default 40. |
