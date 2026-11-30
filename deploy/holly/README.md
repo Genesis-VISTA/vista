@@ -1,64 +1,184 @@
-# VISTA on Holly (staging)
+# VISTA on Holly (hosted)
 
-A proof of concept: one researcher's VISTA, headless in podman on Holly, backed by
-Beam on vLLM, reached over an SSH tunnel. It has no login, so its UI must not be
-reachable by anyone but its researcher.
+The hosted VISTA ([docs/hosted.md](../../docs/hosted.md)) on Holly: one container serving
+several researchers, who sign in through Obsidian's gateway. Until Obsidian's route is live it
+is tried through an SSH tunnel with the development sign-in (below).
 
-Two system services, neither started at boot:
+Two system services:
 
-- `vllm-beam.service`: Beam on `127.0.0.1:8100`, all 8 GPUs.
-- `vista.service`, from the Quadlet file `vista.container`: the `vista-server`
-  image with host networking, the UI on port 3001 (`PORT` in `vista.env`; Grafana has
-  3000). Starting it starts beam; stopping beam stops it.
+- `vista.service`, from the Quadlet file `vista.container`: the `vista-server` image with
+  host networking. The MCP server (`:8000`), backend (`:8001`) and UI (`:3001`, `PORT` in
+  `vista.env`; Grafana has `:3000`) listen on loopback only. Enabled at boot.
+- `vllm-beam.service`: Beam on `127.0.0.1:8100`, all 8 GPUs, the server model. VISTA wants it:
+  starting VISTA starts Beam, and stopping Beam leaves VISTA serving, with the server model
+  shown as unavailable.
 
-## Install
+Everything is under `/scratch/vista`, the service's own folder:
 
-From a checkout of this branch at `/scratch/baumannsk/vista` (`vllm-beam.service` runs
-`deploy/holly/vllm-beam.sh` from there, and that sources `/scratch/baumannsk/env.sh`).
+| Path | What | Owner, mode |
+| --- | --- | --- |
+| `/scratch/vista/data` | the data folder (`/data` in the container): database, files, knowledge bases | the container's user (see "Run as vista") |
+| `/scratch/vista/vista.env` | non-secret settings, from `vista.env.example` | root, 0644 |
+| `/scratch/vista/secrets/vista.secrets` | encryption key and MCP secret, from `vista.secrets.example` | root, 0600 |
+| `/scratch/vista/secrets/slack` | Slack's two token files (`/secrets` in the container) | the container's user, 0700 |
 
-The image bakes in the olcf-docs corpus from `Genesis-VISTA/vista-build-inputs`, the
-private repository CI's release builds take it from, at the commit CI pins:
+Holly's root is tmpfs, so every change outside `/scratch` and `/proj` is gone after a reboot
+until Ansible owns it: each one is listed in [ANSIBLE-HANDOFF.md](ANSIBLE-HANDOFF.md), and
+"After a reboot" below puts them back. Commands that start with `sudo` are typed by hand.
+
+## 1. Survey (read-only)
+
+What the later steps depend on. Nothing here changes anything.
+
+```bash
+systemctl status vllm-beam vista --no-pager | head -20     # the step-2 pilot, if running
+nvidia-smi --query-gpu=index,memory.used --format=csv,noheader | paste -sd' '
+ss -ltn | grep -E ':(3000|3001|3100|8000|8001|8081|8100|8443) '
+id vista; loginctl show-user vista -p Linger
+findmnt -no SOURCE,FSTYPE,TARGET /scratch; zfs list 2>/dev/null | head
+sudo podman info --format '{{.Store.GraphRoot}}'            # root's image store
+```
+
+Record what changes a step below (root's image store, the account) in `ANSIBLE-HANDOFF.md`.
+
+## 2. The service's folder
+
+```bash
+sudo install -d -m 0755 /scratch/vista
+sudo install -d -m 0750 /scratch/vista/data
+sudo install -d -o root -g root -m 0700 /scratch/vista/secrets /scratch/vista/secrets/slack
+```
+
+## 3. Secrets
+
+Made on Holly, once, without printing them. Keep a copy of the encryption key off Holly (a
+password manager): credentials saved under it cannot be read without it, and a new one is not a
+fix.
+
+```bash
+umask 077; key=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_'); mcp=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+printf 'VISTA_BACKEND_ENCRYPTION_KEY=%s\nVISTA_MCP_SECRET=%s\n' "$key" "$mcp" | sudo tee /scratch/vista/secrets/vista.secrets >/dev/null; unset key mcp
+sudo chmod 0600 /scratch/vista/secrets/vista.secrets
+```
+
+## 4. Build the image
+
+From a checkout at `/scratch/baumannsk/vista` (`vllm-beam.service` runs
+`deploy/holly/vllm-beam.sh` from there). The image bakes in the olcf-docs corpus from
+`Genesis-VISTA/vista-build-inputs`, the private repository CI's release builds use, at the
+commit CI pins:
 
 ```bash
 git clone https://github.com/Genesis-VISTA/vista-build-inputs.git /scratch/baumannsk/vista-build-inputs
 git -C /scratch/baumannsk/vista-build-inputs checkout "$(sed -n 's/^BUILD_INPUTS_COMMIT=//p' .github/build-inputs.env)"
 ```
 
-Then:
+`build-image.sh` builds only a release: a git tag on the checked-out commit, with a clean
+tree. On `main` that is a release tag (`git switch --detach v0.2.5`); for a branch not yet
+released, tag its commit locally (`git tag holly-$(date +%Y%m%d)`, not pushed). The UI is built
+for `/vista/ui`, the Obsidian route's path.
 
 ```bash
 export BUILD_INPUTS_DIR=/scratch/baumannsk/vista-build-inputs CONTAINER_RUNTIME=podman
-./deploy/image/build-image.sh            # builds vista-sandbox, then vista-server
-podman save vista-server:latest | sudo podman load
-mkdir -p /scratch/baumannsk/vista-holly/data
-cp deploy/holly/vista.env.example /scratch/baumannsk/vista-holly/vista.env
+./deploy/image/build-image.sh <tag>                   # vista-server:<tag> and :latest
+podman save vista-server:<tag> | sudo podman load      # into root's store
+sudo podman tag localhost/vista-server:<tag> localhost/vista-server:latest
+```
+
+It builds into your own (rootless) image store; the service runs rootful podman, so `podman
+save | sudo podman load` copies the image into root's (`podman image scp` needs `machinectl`,
+which Holly lacks). The version route then names the tag:
+`curl --noproxy '*' -s http://127.0.0.1:8001/version`.
+
+## 5. Install
+
+Stop the step-2 pilot first if it runs (its data, in `/scratch/baumannsk/vista-holly`, is left
+alone).
+
+```bash
+sudo systemctl stop vista
+sudo cp deploy/holly/vista.env.example /scratch/vista/vista.env      # then edit, see below
 sudo cp deploy/holly/vllm-beam.service /etc/systemd/system/
 sudo cp deploy/holly/vista.container /etc/containers/systemd/
 sudo systemctl daemon-reload
+sudo systemd-analyze verify /run/systemd/generator/vista.service
+sudo systemctl start vista
+sudo journalctl -u vista -u vllm-beam -f
 ```
 
-`build-image.sh` builds into your own (rootless) image store; the service runs
-rootful podman, so `podman save | sudo podman load` copies the image into root's (`podman image scp`
-would need `machinectl`, which Holly lacks).
+Beam takes a while to load; until it answers, VISTA is up and its server model unavailable.
 
-## Run
+## 6. Run as vista
+
+The container should not run as root's user. Try, in order, and record the outcome here and in
+`ANSIBLE-HANDOFF.md` (entry 6):
+
+1. Rootless podman under `vista` (`User=vista` and `Group=vista` in `vista.container`'s
+   `[Service]`): needs linger for `vista` (`/run/user/910`), `/dev/kvm` (world-rw on Holly), and
+   Beam on `127.0.0.1:8100` with host networking.
+2. Rootful podman with the container's user mapped to uid 910, so the files in
+   `/scratch/vista/data` are `vista`'s.
+
+Check: the backend's process is not root, a code tool runs in the sandbox (it needs
+`/dev/kvm`), and a chat reaches Beam.
+
+## 7. Try it through a tunnel
+
+Before Obsidian's route is live, the development sign-in (`scripts/dev-gateway.py`) runs in the
+container on `127.0.0.1:3100`, in front of the UI, and the backend trusts it instead of
+Obsidian. It signs anyone in as any name typed, so it is only ever reached through an SSH tunnel
+to Holly's loopback, and it is turned off before anyone else signs in.
+
+On: add `VISTA_DEV_GATEWAY=1` to `/scratch/vista/vista.env`, then
+`sudo systemctl restart vista`. From your laptop:
 
 ```bash
-sudo systemctl start vista               # starts beam first
-sudo journalctl -u vista -u vllm-beam -f
-sudo systemctl stop vllm-beam            # frees the GPUs; stops VISTA too
+ssh -N -L 3100:127.0.0.1:3100 -J baumannsk@hub.ccs.ornl.gov baumannsk@holly
 ```
 
-Beam takes a while to load; until it answers, VISTA is up but its turns fail.
+and open http://127.0.0.1:3100/vista/ui, signing in as `alice`; a private window as `bob`.
+Check: Settings → Research profile names each, neither sees the other's projects, a chat runs on
+the Server model, a dry-run Odo job submits with the user's own S3M token, and with
+`sudo systemctl stop vllm-beam` VISTA keeps serving and the model picker shows the server model
+unavailable (`sudo systemctl start vllm-beam` brings it back). Collaboration does not work here:
+the collaboration server accepts Obsidian's tokens, not the development sign-in's.
 
-On your laptop, `ssh -N -L 3000:127.0.0.1:3001 -J baumannsk@hub.ccs.ornl.gov baumannsk@holly`
-and open http://localhost:3000
-to sign in to the model's settings, the clusters, and Slack.
+Off, for Obsidian: remove the `VISTA_DEV_GATEWAY` line, set `VISTA_BACKEND_SIGN_OUT_URL` to the
+gateway's logout, `sudo systemctl restart vista`, and check that
+`ss -ltn | grep ':3100 '` prints nothing.
 
 ## Update
 
 ```bash
-git pull && BUILD_INPUTS_DIR=/scratch/baumannsk/vista-build-inputs CONTAINER_RUNTIME=podman ./deploy/image/build-image.sh
-podman save vista-server:latest | sudo podman load
+git pull && git tag <new-tag>        # or switch to the new release tag
+BUILD_INPUTS_DIR=/scratch/baumannsk/vista-build-inputs CONTAINER_RUNTIME=podman ./deploy/image/build-image.sh <new-tag>
+podman save vista-server:<new-tag> | sudo podman load
+sudo podman tag localhost/vista-server:<new-tag> localhost/vista-server:latest
 sudo systemctl restart vista
 ```
+
+Back to the previous release: `sudo podman tag localhost/vista-server:<old-tag>
+localhost/vista-server:latest` and restart.
+
+## After a reboot
+
+Until Ansible owns them, the units and (unless root's image store was moved to `/scratch`) the
+image are gone; `/scratch/vista` is not.
+
+```bash
+sudo cp deploy/holly/vllm-beam.service /etc/systemd/system/
+sudo cp deploy/holly/vista.container /etc/containers/systemd/
+podman save vista-server:<tag> | sudo podman load        # if root's store was emptied
+sudo podman tag localhost/vista-server:<tag> localhost/vista-server:latest
+sudo systemctl daemon-reload && sudo systemctl start vista
+```
+
+## Back to the step-2 pilot
+
+`sudo systemctl stop vista`, copy `vista.container` from the `holly-staging` branch into
+`/etc/containers/systemd/`, `sudo systemctl daemon-reload`, `sudo systemctl start vista`.
+
+## Not here yet
+
+The TLS front on `:8443` and its firewall rule, the data dataset with snapshots and backups,
+the upgrade runbook and metrics, and the Obsidian route: holly-deployment groups 2, 4, 6 and 5.

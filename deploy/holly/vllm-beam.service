@@ -1,8 +1,9 @@
-# Beam on vLLM, the model behind the Holly staging VISTA (vista.container).
+# Beam on vLLM, the hosted VISTA's server model (vista.container wants it).
 # Serves the OpenAI API as model "beam" on 127.0.0.1:8100, across all 8 GPUs.
 # The command and its environment are in vllm-beam.sh, which sources env.sh.
-# No [Install] section: it starts only when asked, never at boot, so it does not
-# take the GPUs before anyone wants them.
+# No [Install] section of its own: it starts when VISTA starts (Wants=), or by
+# hand. Stopping it frees the GPUs and leaves VISTA serving without its server
+# model.
 [Unit]
 Description=vLLM serving Beam as "beam" on 127.0.0.1:8100
 After=network-online.target remote-fs.target

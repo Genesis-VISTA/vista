@@ -65,7 +65,10 @@ RUN cd mcp_servers/vista_mcp_server/mcp-apps && npm run build
 RUN cd mcp_servers/vista_mcp_server && uv sync --frozen
 RUN cd mcp_servers/dev_mcp_server && uv sync --frozen
 RUN cd backend && uv sync --frozen
-RUN cd ui && npm run build
+# Where the UI is served (build-image.sh --base-path; /vista/ui behind Obsidian).
+# Next.js fixes it at build time, so it is a build argument, not runtime env.
+ARG VISTA_BASE_PATH=
+RUN cd ui && VISTA_BASE_PATH="$VISTA_BASE_PATH" npm run build
 
 # The olcf-docs corpus and its prebuilt index, from the build inputs (laid out as
 # in CI: vista-data/olcf-docs/ and rag_db/). As a payload, hello-olcf's first
@@ -79,6 +82,12 @@ ENV VISTA_DATA_DIR=/data
 # I can't make this default to be under data, as you get weird errors about "agent relay socket path is too long" if
 # the directory is nested deeply. But can make under data it in the deployment.
 ENV MSB_HOME=/data/msb
+
+# The release this image is (build-image.sh's tag and commit), which the
+# backend's version route reports.
+ARG VISTA_VERSION=dev
+ARG VISTA_COMMIT=
+ENV VISTA_VERSION=$VISTA_VERSION VISTA_COMMIT=$VISTA_COMMIT
 
 EXPOSE 3000 8001
 # Loads the sandbox image, then runs launch.sh headless.

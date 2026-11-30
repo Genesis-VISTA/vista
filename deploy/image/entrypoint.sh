@@ -25,5 +25,16 @@ if [[ "$(cat "$LOADED" 2>/dev/null)" != "$SANDBOX_DIGEST" ]] \
   printf '%s\n' "$SANDBOX_DIGEST" > "$LOADED"
 fi
 
+# VISTA_DEV_GATEWAY=1: the development sign-in (scripts/dev-gateway.py) on
+# 127.0.0.1:3100 in front of the UI, and the backend trusting it, for trying a
+# hosted install through an SSH tunnel before its real gateway exists
+# (deploy/holly/README.md). Anyone who reaches :3100 can sign in as anyone, so
+# it is never left on: switching to the real gateway turns it off.
+dev_gateway=()
+if [[ "${VISTA_DEV_GATEWAY:-}" == 1 ]]; then
+  echo "entrypoint: VISTA_DEV_GATEWAY=1: development sign-in on 127.0.0.1:${VISTA_GATEWAY_PORT:-3100}"
+  dev_gateway=(--hosted)
+fi
+
 # Headless: in logs mode launch.sh opens the Electron window unless told not to.
-exec /app/launch.sh logs --prod --no-build --no-electron "$@"
+exec /app/launch.sh logs --prod --no-build --no-electron "${dev_gateway[@]}" "$@"

@@ -144,24 +144,35 @@ fi
 # stands in for Obsidian's gateway on :3100: a name-picker sign-in in front of
 # the UI that passes each researcher's access token on, and the issuer the
 # backend trusts. Development only; no package contains it. The backend gets its
-# settings inline, like --collab's, and a fresh encryption key (a Fernet key is
-# 32 random bytes, url-safe base64), so nothing is written to a settings row.
+# settings inline, like --collab's, so nothing is written to a settings row.
+# Its encryption key is the environment's when there is one (the Holly tunnel
+# test, deploy/holly/README.md, where saved credentials must outlive a restart),
+# else a fresh one (a Fernet key is 32 random bytes, url-safe base64). An
+# inherited key reaches the backend only in logs mode, the mode the image runs.
+#
+# The gateway runs on the backend's environment, which has its two
+# dependencies, so nothing is fetched (the server image has no network to
+# spare at start). It sits in front of the UI's own port: PORT, as `next start`
+# reads it (3001 on Holly, where Grafana has 3000).
 GATEWAY_CMD=''
 GATEWAY_URL=''
+UI_PORT="${PORT:-3000}"
 if [[ "$HOSTED" == true ]]; then
   GATEWAY_PORT="${VISTA_GATEWAY_PORT:-3100}"
   GATEWAY_URL="http://127.0.0.1:$GATEWAY_PORT"
-  HOSTED_KEY="$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '\n')"
   BACKEND_ENV+="VISTA_ENV=dev VISTA_BACKEND_DEPLOYMENT=hosted "
   BACKEND_ENV+="VISTA_BACKEND_OIDC_ISSUER='$GATEWAY_URL/realms/dev' "
-  BACKEND_ENV+="VISTA_BACKEND_ENCRYPTION_KEY='$HOSTED_KEY' "
+  if [[ -z "${VISTA_BACKEND_ENCRYPTION_KEY:-}" ]]; then
+    HOSTED_KEY="$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '\n')"
+    BACKEND_ENV+="VISTA_BACKEND_ENCRYPTION_KEY='$HOSTED_KEY' "
+  fi
   # The gateway's own logout, so the UI's user menu has a Sign out.
   BACKEND_ENV+="VISTA_BACKEND_SIGN_OUT_URL='$GATEWAY_URL/logout' "
   GATEWAY_CMD="
-    cd '$REPO_ROOT' &&
+    cd '$REPO_ROOT/backend' &&
     echo 'Waiting for UI...' &&
-    until curl -s -o /dev/null 'http://localhost:3000'; do sleep 1; done &&
-    uv run --script scripts/dev-gateway.py --port '$GATEWAY_PORT' --upstream 'http://localhost:3000';
+    until curl -s -o /dev/null 'http://127.0.0.1:$UI_PORT'; do sleep 1; done &&
+    uv run --no-sync python ../scripts/dev-gateway.py --port '$GATEWAY_PORT' --upstream 'http://127.0.0.1:$UI_PORT';
   "
 fi
 
@@ -199,9 +210,9 @@ UI_CMD="
 
 # localhost, not 127.0.0.1: that is where `next dev` answers. --dev keeps
 # DevTools and force-reload in the window's menu.
-UI_URL="http://localhost:3000"
+UI_URL="http://localhost:$UI_PORT"
 if [[ "$PROD" == true ]]; then
-  UI_URL="http://127.0.0.1:3000" # `next start` is bound to 127.0.0.1 above.
+  UI_URL="http://127.0.0.1:$UI_PORT" # `next start` is bound to 127.0.0.1 above.
 fi
 # Hosted, the window (if any) opens the sign-in in front of the UI.
 if [[ -n "$GATEWAY_URL" ]]; then

@@ -1,27 +1,41 @@
-# VISTA, headless, on Holly: a Quadlet file (podman >= 4.4). Installed in
+# The hosted VISTA on Holly: a Quadlet file (podman >= 4.4). Installed in
 # /etc/containers/systemd/, it becomes vista.service under rootful podman.
-# Starting it starts beam first (vllm-beam.service); stopping beam stops it.
-# No [Install] section: it starts only when asked, never at boot.
+# deploy/holly/README.md installs it; ANSIBLE-HANDOFF.md lists it for Ansible.
+#
+# Beam (vllm-beam.service) is wanted, not required: starting VISTA starts Beam
+# too, but stopping Beam to free the GPUs leaves VISTA serving, its server model
+# shown as unavailable (holly-deployment D4).
 [Unit]
-Description=VISTA (headless staging), backed by beam
-Requires=vllm-beam.service
+Description=VISTA (hosted), its server model Beam
+Wants=vllm-beam.service network-online.target
 After=vllm-beam.service network-online.target
+RequiresMountsFor=/scratch/vista
 
 [Container]
+# build-image.sh tags each release as vista-server:<tag> and as :latest.
 Image=localhost/vista-server:latest
 ContainerName=vista
-# Host networking: reaches beam on 127.0.0.1:8100. VISTA's MCP server and
-# backend take 127.0.0.1:8000 and :8001; the UI takes PORT from vista.env
-# (3001, since Grafana has 3000 on Holly). pasta, which would keep these in the
-# container, is rootless-only, and this service runs rootful podman.
+# Host networking: reaches Beam on 127.0.0.1:8100. VISTA's MCP server, backend
+# and UI bind loopback only (127.0.0.1:8000, :8001, and PORT from vista.env,
+# 3001 since Grafana has 3000); the TLS front is the one port Obsidian reaches.
+# pasta, which would keep these in the container, is rootless-only.
 Network=host
 # The code sandbox is a microsandbox MicroVM.
 AddDevice=/dev/kvm
-# :U gives the folder to the container's user (ubuntu).
-Volume=/scratch/baumannsk/vista-holly/data:/data:U
-EnvironmentFile=/scratch/baumannsk/vista-holly/vista.env
+# :U gives each folder to the container's user (ubuntu). Which host account
+# that is, root's mapping or the vista account's, is README step "Run as vista".
+Volume=/scratch/vista/data:/data:U
+# Slack's two tokens, one file each (VISTA_BACKEND_SECRETS__DIRECTORY), kept out
+# of the data folder like the rest of the secrets.
+Volume=/scratch/vista/secrets/slack:/secrets:U
+# Non-secret settings, then the secrets: a root-only file podman reads at start.
+EnvironmentFile=/scratch/vista/vista.env
+EnvironmentFile=/scratch/vista/secrets/vista.secrets
 
 [Service]
 Restart=on-failure
 RestartSec=10
 TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target
