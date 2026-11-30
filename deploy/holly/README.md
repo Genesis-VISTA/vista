@@ -108,9 +108,9 @@ alone).
 
 ```bash
 sudo systemctl stop vista
-sudo cp deploy/holly/vista.env.example /scratch/vista/vista.env      # then edit, see below
-sudo cp deploy/holly/vllm-beam.service /etc/systemd/system/
-sudo cp deploy/holly/vista.container /etc/containers/systemd/
+sudo install -m 0644 deploy/holly/vista.env.example /scratch/vista/vista.env   # then edit, see below
+sudo install -m 0644 deploy/holly/vllm-beam.service /etc/systemd/system/
+sudo install -m 0644 deploy/holly/vista.container /etc/containers/systemd/
 sudo systemctl daemon-reload
 sudo systemd-analyze verify /run/systemd/generator/vista.service
 sudo systemctl start vista
@@ -177,8 +177,8 @@ Until Ansible owns them, the units and (unless root's image store was moved to `
 image are gone; `/scratch/vista` is not.
 
 ```bash
-sudo cp deploy/holly/vllm-beam.service /etc/systemd/system/
-sudo cp deploy/holly/vista.container /etc/containers/systemd/
+sudo install -m 0644 deploy/holly/vllm-beam.service /etc/systemd/system/
+sudo install -m 0644 deploy/holly/vista.container /etc/containers/systemd/
 podman save vista-server:<tag> | sudo podman load        # if root's store was emptied
 sudo podman tag localhost/vista-server:<tag> localhost/vista-server:latest
 sudo systemctl daemon-reload && sudo systemctl start vista

@@ -66,9 +66,13 @@ RUN cd mcp_servers/vista_mcp_server && uv sync --frozen
 RUN cd mcp_servers/dev_mcp_server && uv sync --frozen
 RUN cd backend && uv sync --frozen
 # Where the UI is served (build-image.sh --base-path; /vista/ui behind Obsidian).
-# Next.js fixes it at build time, so it is a build argument, not runtime env.
+# The browser code is built for it, and `next start` reads next.config.mjs again
+# when it starts, so the same value has to be in the build and in the runtime
+# environment: without it at runtime the server answers at / while the pages ask
+# for /vista/ui (unstyled, 404). Kept as ENV so it is both.
 ARG VISTA_BASE_PATH=
-RUN cd ui && VISTA_BASE_PATH="$VISTA_BASE_PATH" npm run build
+ENV VISTA_BASE_PATH=$VISTA_BASE_PATH
+RUN cd ui && npm run build
 
 # The olcf-docs corpus and its prebuilt index, from the build inputs (laid out as
 # in CI: vista-data/olcf-docs/ and rag_db/). As a payload, hello-olcf's first

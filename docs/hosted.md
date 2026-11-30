@@ -35,7 +35,7 @@ Set these in the backend's environment. Every name below is read from the code
 | `VISTA_BACKEND_OIDC_ALLOWED_AZP` | The clients (`azp`) whose tokens count. Default `["apisix"]`. |
 | `VISTA_BACKEND_OIDC_REQUIRED_ROLE` | `<client>/<role>` a token must carry. Default `apisix/vista`. |
 | `VISTA_BACKEND_SIGN_OUT_URL` | Where the UI's sign-out control goes: your gateway's logout page. Empty: no link. |
-| `VISTA_BASE_PATH` | A **build-time** setting of the UI, not the backend: serve it under a path such as `/vista/ui` (default: the root). Set it when building the UI; it cannot change at runtime. |
+| `VISTA_BASE_PATH` | A setting of the UI, not the backend: serve it under a path such as `/vista/ui` (default: the root). Set it when building the UI, and to the same value wherever `next start` runs, which reads it again at start: the browser code keeps the built value, so a different one serves pages that ask for the wrong path. |
 | `VISTA_BACKEND_URL` | Where the UI's server reaches the backend. Default: the local backend on `:8001`. |
 | `VISTA_DATA_DIR` | The data folder (database, sandbox volumes, knowledge bases, secrets). |
 | `VISTA_BACKEND_ALLOWED_CLUSTERS` | Comma-separated clusters (`odo`, `frontier`, `lux`, `perlmutter`) this server supports. Unset: Odo alone. See [HPC clusters](hpc.md). |
