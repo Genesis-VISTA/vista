@@ -5,27 +5,33 @@ survives reboots and upgrades, and how researchers' data is kept.
 
 ## ADDED Requirements
 
-### Requirement: Reachable only through the gateway
+### Requirement: Reachable through the gateway
 
 On Holly, VISTA's UI, backend and MCP server SHALL listen on loopback only. The one port open
-beyond loopback SHALL serve TLS and SHALL accept connections only from Obsidian's gateway
-addresses. Researchers SHALL reach VISTA only at its Obsidian address, after signing in.
+beyond loopback SHALL serve TLS, and every API request through it SHALL carry an access token
+the backend verifies itself. Researchers SHALL reach VISTA at its Obsidian address, after
+signing in. The development sign-in SHALL NOT run in production.
 
 #### Scenario: Another Holly user
 
 - **WHEN** another user on Holly connects to the backend's or MCP server's port
 - **THEN** the connection is refused or carries no data without the shared secret and a verified token
 
-#### Scenario: From the facility network
+#### Scenario: From the facility network without a token
 
-- **WHEN** a machine other than Obsidian's gateway connects to VISTA's TLS port
-- **THEN** the firewall drops it
+- **WHEN** a machine other than Obsidian's gateway calls VISTA's API on its TLS port without a valid Obsidian access token
+- **THEN** the request is refused and no researcher's data is returned
 
 #### Scenario: Before the route is live
 
 - **GIVEN** the Obsidian route is not live yet
 - **WHEN** the install is tried with the development sign-in
 - **THEN** it is reached only through an SSH tunnel to Holly's loopback, and the development sign-in is replaced by Obsidian's before the two-user acceptance
+
+#### Scenario: In production
+
+- **WHEN** VISTA is serving researchers through Obsidian
+- **THEN** the development sign-in is not running, its port is closed, and the version route names no development issuer
 
 ### Requirement: Signed in through the browser
 
@@ -46,11 +52,11 @@ not be buffered and SHALL stay open for at least an hour.
 ### Requirement: Installed from a runbook, with a handoff for reboots
 
 The deployment SHALL be installable on Holly by following `deploy/holly/README.md` alone, and
-everything it puts outside `/scratch` and `/proj` (units, podman storage settings, firewall
-rule, service account, secrets location) SHALL be listed in a handoff note for Holly's
-configuration management, so that a follow-up can make VISTA come back on its own after a
-reboot. Until then, a reboot SHALL need only the runbook's reinstall steps: data, secrets
-and the image SHALL survive it on `/scratch`.
+everything it puts outside `/scratch` (units, podman storage settings, the snapshot timer,
+secrets location) and every change to Holly's ZFS pool SHALL be listed in a handoff note for
+Holly's configuration management, so that a follow-up can make VISTA come back on its own after
+a reboot. Until then, a reboot SHALL need only the runbook's reinstall steps: data, secrets and
+the image SHALL survive it on `/scratch`.
 
 #### Scenario: Fresh install from the runbook
 
@@ -68,36 +74,68 @@ and the image SHALL survive it on `/scratch`.
 - **WHEN** the handoff note's items are applied by configuration management and Holly reboots
 - **THEN** VISTA comes back at the same address with no step by hand
 
-### Requirement: Runs from a release as a service account
+### Requirement: Runs from a release, unprivileged
 
-The deployed image SHALL be built from a tagged release, run as a dedicated service account,
-and read its encryption key and server secrets from a file readable only by root and the
-service, outside the data folder.
+The deployed image SHALL be built from a tagged release and SHALL run in a user namespace of
+its own, so that no process in it is root on Holly. It SHALL read its encryption key and server
+secrets from a file readable only by root, outside the data folder.
 
 #### Scenario: Which version is running
 
 - **WHEN** an operator asks the version route
 - **THEN** it names a release tag, not a working-copy build
 
-### Requirement: Data is backed up
+#### Scenario: A process escapes the container
 
-VISTA's data folder SHALL be service-owned on `/scratch` and SHALL be snapshotted or backed up
-at least nightly, with a documented, tested restore.
+- **WHEN** a process inside the container is seen from Holly
+- **THEN** it runs as an unprivileged host uid, not root
 
-#### Scenario: Restore
+### Requirement: Data is snapshotted and the key kept off Holly
 
-- **WHEN** an operator follows the restore steps from the last backup onto an empty folder
-- **THEN** VISTA starts with every researcher's projects and settings as of that backup
+VISTA's data SHALL live in a ZFS dataset of its own on `/scratch`, snapshotted nightly with 14
+days kept, with a documented, tested restore. A copy of the encryption key SHALL be kept off
+Holly.
+
+#### Scenario: Restore from a snapshot
+
+- **WHEN** an operator follows the restore steps from the last snapshot onto an empty folder
+- **THEN** VISTA starts with every researcher's projects and settings as of that snapshot
+
+#### Scenario: Holly's copy of the key is lost
+
+- **WHEN** the secrets file on Holly is lost and restored from the copy off Holly
+- **THEN** researchers' saved credentials in the restored data can be read again
 
 ### Requirement: The server model can stop without VISTA
 
 Stopping Beam SHALL NOT stop VISTA. Researchers SHALL see the server model as unavailable and
-keep working with their own keys and everything else.
+keep working with their own keys and everything else. Starting VISTA SHALL start Beam.
 
 #### Scenario: Beam stopped for GPU work
 
 - **WHEN** an operator stops Beam
 - **THEN** VISTA keeps serving, and its running job watches continue
+
+#### Scenario: Holly reboots
+
+- **WHEN** VISTA starts after a reboot
+- **THEN** Beam starts too, and the server model is available once Beam is ready
+
+### Requirement: Concurrent conversations each get a sandbox
+
+On Holly, conversations SHALL each get a code sandbox up to the pool's caps (4 per researcher,
+40 in all), however many cores the host has. A sandbox that cannot start SHALL fail its turn
+within a minute with a message that names the sandbox.
+
+#### Scenario: Five conversations at once
+
+- **WHEN** two researchers run five conversations at once, each using its sandbox
+- **THEN** every turn runs its sandbox command and returns
+
+#### Scenario: A sandbox that cannot start
+
+- **WHEN** a conversation's sandbox cannot start
+- **THEN** the turn ends within a minute, and the researcher sees that the code sandbox could not start
 
 ### Requirement: Upgrades do not lose work
 
@@ -109,13 +147,3 @@ service, and relies on startup recovery for queued messages and job watches.
 - **GIVEN** a researcher's Odo job being watched
 - **WHEN** VISTA is upgraded by the runbook
 - **THEN** the watch resumes after the restart and reports the job's result
-
-### Requirement: Health is visible
-
-The deployment SHALL export whether it is up, active users, runs and errors to Holly's
-Prometheus, with a Grafana panel.
-
-#### Scenario: VISTA down
-
-- **WHEN** VISTA stops answering
-- **THEN** the Grafana panel shows it down within five minutes

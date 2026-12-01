@@ -3,42 +3,51 @@ Groups run through apply-in-groups-delegate where they are code; groups marked E
 requests to other teams, tracked on the dashboard. Nothing here runs in PR CI unless stated.
 Host changes on Holly are made by hand with sudo (typed by Sam in the holly pane), and every
 one lands in deploy/holly/ANSIBLE-HANDOFF.md in the same commit that needs it.
+
+Order agreed with Sam on 2026-12-01: 8, then 1.2, then 2, then 4, then 6, then 3 last.
+Dropped on 2026-12-01: the firewall (old 2.2, design D1), the /proj backup copy (old 4.2) and
+the metrics endpoint (old 6.2); the last two are follow-ups (design, Follow-ups).
 -->
 
 ## 1. Unit and image (needs multi-user-hosted groups 1, 2)
 
 - [x] 1.1 `vista.container`: `Wants=`/`After=vllm-beam.service` instead of `Requires=`; `[Install] WantedBy=multi-user.target`; service-owned data and secrets paths; README install and reinstall-after-reboot steps; verify with `systemd-analyze verify` on the generated unit and an install from the README (on Holly, hands-on)
-- [ ] 1.2 Run as the `vista` service account; check `/dev/kvm` and Beam's loopback under it, and record the outcome in the README; verify by starting the unit as `vista` on Holly (hands-on)
+- [ ] 1.2 Run the container unprivileged in its own user namespace (design D3): `UserNS=auto` in `vista.container`, with the `:U` volumes, `/dev/kvm` and Beam's loopback checked under it, and the outcome in the README and `ANSIBLE-HANDOFF.md`; verify on Holly that the container's processes are an unprivileged host uid and that a chat with a sandbox command runs (hands-on)
 - [x] 1.3 `build-image.sh` takes a release tag, refuses a dirty tree, passes `--base-path` to the UI build, and records the tag for the version route; verify by building and calling `/version`
-- [ ] 1.4 `vista.env.example` split into non-secret env and a root-owned secrets file (encryption key, MCP secret, Slack tokens, server model key); verify the hosted startup refusal from multi-user-hosted 1.3 fires when the secrets file is missing
+- [ ] 1.4 `vista.env.example` split into non-secret env and a root-owned secrets file (encryption key, MCP secret, Slack tokens, server model key); verify the hosted startup refusal from multi-user-hosted 1.3 fires when the secrets file is missing (the split is done; the check on Holly waits for the next time the unit is stopped)
 - [x] 1.5 Start `deploy/holly/ANSIBLE-HANDOFF.md`: one entry per host change (what, the exact command or file with its repo source and target, how to check it after a reboot), beginning with this group's units, `storage.conf` and the `vista` account; verify every sudo step in the README has an entry
 - [x] 1.6 Dev-sign-in test mode on Holly (design D8): README steps that start `scripts/dev-gateway.py` on Holly's loopback and set the backend's issuer and sign-out to it; verify by signing in as `alice` and `bob` through `ssh -L 3100:localhost:3100 holly` and running a chat on Beam and a dry-run Odo job (hands-on)
 
 ## 2. TLS front (needs 1)
 
 - [ ] 2.1 `deploy/image/tls-front.mjs` on `:8443` piping to the UI on loopback, certificate from the secrets folder (self-signed made on first start, as the collab server's `launch.sh` does); verify with a test in `deploy/image/` that streams SSE and a websocket through it (runs in PR CI)
-- [ ] 2.2 Firewall rule on Holly with sudo: `:8443` accepted only from Obsidian's gateway addresses (find Holly's firewall tool and how `:8081` is handled first, read-only), recorded in `ANSIBLE-HANDOFF.md`; verify from another host that the port is closed, and from Obsidian that it answers (hands-on)
 
 ## 3. Finish the Ansible handoff note (needs 7)
 
-- [ ] 3.1 Complete `deploy/holly/ANSIBLE-HANDOFF.md`: add `nvidia-fabricmanager` and the collab server's unit, and check it against the README by walking it once and ticking each host change off the note; then give Sam the note to hand to Lawrence (the Ansible change itself is a follow-up, outside this change)
+- [ ] 3.1 Complete `deploy/holly/ANSIBLE-HANDOFF.md`: add `nvidia-fabricmanager`, the collab server's unit, the ZFS dataset and its snapshot timer, and `vista.container`'s `UserNS=auto` and `PidsLimit`, and note that Holly's Ansible runs once at boot (`ansible-run.service`); check it against the README by walking it once and ticking each host change off the note; then give Sam the note to hand to Lawrence (the Ansible change itself is a follow-up, outside this change)
 
-## 4. Data and backups (needs 1)
+## 4. Data and the encryption key (needs 1)
 
-- [ ] 4.1 Service-owned ZFS dataset on `/scratch` for VISTA's data and nightly snapshots kept 14 days, made by hand with sudo (a timer unit, or Holly's existing snapshot tooling if there is one; check first) and recorded in `ANSIBLE-HANDOFF.md`; if ZFS on `/scratch` is Lawrence's to administer, ask him instead; verify by listing snapshots after two nights
-- [ ] 4.2 Weekly SQLite backup-API copy to `/proj` and restore steps in `deploy/holly/README.md`; verify by restoring onto an empty folder and starting VISTA (hands-on)
+- [ ] 4.1 VISTA's ZFS dataset (design D7): `nvme_pool/scratch/vista` mounted at `/scratch/vista`, the data moved in during a short stop, and a timer unit for nightly snapshots kept 14 days, made by hand with sudo and recorded in `ANSIBLE-HANDOFF.md`, with restore steps (a file from `.zfs/snapshot/`, or a rollback) in `deploy/holly/README.md`; verify by listing snapshots after two nights and restoring the last one onto an empty folder and starting VISTA from it (hands-on)
+- [ ] 4.2 A copy of `VISTA_BACKEND_ENCRYPTION_KEY` in Sam's password manager: a README step that prints it on Holly for Sam to copy (never into a session or a file), and the runbook naming who holds it; verify by Sam confirming the copy (hands-on)
 
-## 5. Obsidian route — EXTERNAL: Jesse's APISIX image repo, Obsidian Keycloak admins (ask now)
+## 5. Obsidian route — EXTERNAL: Jesse's APISIX image repo, Obsidian Keycloak admins (Sam sends it)
 
 - [ ] 5.1 Request the route at `/vista/ui` (O1, settled with Jesse on 2026-11-24) per design D6 with the Keycloak redirect URI, batched with `proxy_ssl_verify on` for both Holly upstreams; verify by Jesse's acknowledgement recorded on the dashboard
 - [ ] 5.2 Route live; verify by signing in at the Obsidian address and seeing an empty project list (hands-on)
 
-## 6. Runbook and metrics (needs 1)
+## 6. Upgrade runbook (needs 1)
 
-- [ ] 6.1 Upgrade runbook in `deploy/holly/README.md` (announce, wait for turns, restart, check recovery); verify by rehearsing it once with a watched dry-run job (hands-on)
-- [ ] 6.2 A metrics endpoint (up, active users, runs, errors) scraped by Holly's Prometheus and a Grafana panel; verify a backend test for the endpoint (PR CI) and the panel showing a stop (hands-on)
+- [ ] 6.1 Upgrade runbook in `deploy/holly/README.md` (announce, wait for turns, restart, check recovery), including that starting VISTA starts Beam and how to free the GPUs (design D4); verify by rehearsing it once with a watched dry-run job (hands-on)
 
-## 7. Two-user acceptance (needs multi-user-hosted complete, 1, 2, 4, 5, 6)
+## 7. Two-user acceptance (needs multi-user-hosted complete, 1, 2, 4, 5, 6, 8)
 
-- [ ] 7.0 Switch from the dev sign-in to Obsidian (issuer, sign-out address, stop the dev gateway) from the README; verify `/version` reports no dev issuer and `:3100` is closed on Holly (hands-on, before 7.1)
-- [ ] 7.1 Two researchers sign in through Obsidian; check isolation, an Odo job with a watch, Slack link, collaboration publish, Beam stopped and started; verify with a written checklist ticked by Sam (hands-on, not in PR CI)
+- [ ] 7.0 Switch from the dev sign-in to Obsidian (issuer, sign-out address, stop the dev gateway) from the README; verify `/version` reports no dev issuer and `:3100` is closed on Holly, a hard check since there is no firewall (design D1) (hands-on, before 7.1)
+- [ ] 7.1 Two researchers sign in through Obsidian; check isolation, an Odo job with a watch, collaboration publish, concurrent conversations with sandboxes, Beam stopped and started; verify with a written checklist ticked by Sam (hands-on, not in PR CI; hosted Slack is out, proposal Non-goals)
+
+## 8. Fixes found on Holly (needs 1)
+
+- [x] 8.1 Threads on a many-core host (design D9): `TOKIO_WORKER_THREADS=4` in the server image, passed through the backend's sandbox environment allowlist, and `PidsLimit=8192` in `vista.container`; verify with `test_sandbox_env_keeps_the_runtime_thread_cap` (PR CI) and five concurrent sandbox conversations on Holly (done 2026-12-01, `516f80c1`, peak 1,061 threads)
+- [ ] 8.2 A sandbox that cannot start fails fast (design D10): the dev MCP server bounds its image check and sandbox launch with a timeout and exits with the reason; the backend reports a dev server that ends during start as the code sandbox being unavailable, with that message on the turn; verify with a dev MCP server test (a launch that never returns) and a backend test (a dev server that exits during start gives the sandbox message within a minute) (PR CI)
+- [ ] 8.3 `scripts/dev-gateway.py` redirects `/` to the UI's base path when one is set; verify with a test that `GET /` answers a redirect to `/vista/ui/` (PR CI)
+- [ ] 8.4 The build's smoke test keeps each phase's logs instead of the later phase overwriting the earlier one's; verify by a smoke-test run whose log folder holds both phases' logs
