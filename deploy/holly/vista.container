@@ -22,6 +22,10 @@ ContainerName=vista
 Network=host
 # The code sandbox is a microsandbox MicroVM.
 AddDevice=/dev/kvm
+# podman's default (2048) counts threads. VISTA uses ~900 at rest and each open
+# conversation ~40 with the image's TOKIO_WORKER_THREADS cap (hosted allows 40
+# sandboxes in all); without the cap it was ~450, and the next sandbox start hung.
+PidsLimit=8192
 # :U gives each folder to the container's user (ubuntu). Which host account
 # that is, root's mapping or the vista account's, is README step "Run as vista".
 Volume=/scratch/vista/data:/data:U

@@ -29,6 +29,15 @@ def test_sandbox_env_keeps_the_microsandbox_store():
     assert env == {"PATH": "/bin", "MSB_HOME": "/data/msb"}
 
 
+def test_sandbox_env_keeps_the_runtime_thread_cap():
+    # microsandbox's tokio runtimes start a worker per core unless capped: on
+    # Holly's 224 cores a conversation cost ~450 threads, the container's 2048
+    # pids filled at the third or fourth, and the next sandbox start hung
+    # waiting for threads (found on Holly, 2026-12-01).
+    env = sandbox_env({"PATH": "/bin", "TOKIO_WORKER_THREADS": "4"})
+    assert env == {"PATH": "/bin", "TOKIO_WORKER_THREADS": "4"}
+
+
 def test_globus_pending_is_per_user():
     class Flow:
         def __init__(self, verifier: str) -> None:

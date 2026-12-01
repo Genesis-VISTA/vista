@@ -86,6 +86,12 @@ ENV VISTA_DATA_DIR=/data
 # I can't make this default to be under data, as you get weird errors about "agent relay socket path is too long" if
 # the directory is nested deeply. But can make under data it in the deployment.
 ENV MSB_HOME=/data/msb
+# microsandbox's runtimes (the SDK in every dev MCP server, and each sandbox's
+# `msb machine`) start one tokio worker per core. On a server's core count (Holly:
+# 224) that is ~450 threads per conversation, and the container's pids limit,
+# which counts threads, filled at the third or fourth: the next sandbox start then
+# hung. Capped, a conversation costs ~40. The backend passes it to the dev server.
+ENV TOKIO_WORKER_THREADS=4
 
 # The release this image is (build-image.sh's tag and commit), which the
 # backend's version route reports.

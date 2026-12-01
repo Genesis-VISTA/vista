@@ -438,9 +438,15 @@ SANDBOX_ENV_ALLOWLIST = frozenset(
         "DOCKER_HOST", "CONTAINER_HOST", "PODMAN_HOST", "SYSTEMROOT", "COMSPEC",
         "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
         "UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR",
+        "TOKIO_WORKER_THREADS",
     }
 )  # fmt: skip
-""" What the dev MCP server (and the container runtime it starts) genuinely needs. """
+"""
+What the dev MCP server (and the container runtime it starts) genuinely needs.
+`TOKIO_WORKER_THREADS` sizes microsandbox's runtimes, one worker per core otherwise:
+on a many-core host each conversation then costs hundreds of threads (see the
+server image's Dockerfile).
+"""
 
 
 def sandbox_env(environ: Mapping[str, str]) -> dict[str, str]:
