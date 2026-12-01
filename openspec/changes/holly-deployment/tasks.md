@@ -7,12 +7,12 @@ one lands in deploy/holly/ANSIBLE-HANDOFF.md in the same commit that needs it.
 
 ## 1. Unit and image (needs multi-user-hosted groups 1, 2)
 
-- [ ] 1.1 `vista.container`: `Wants=`/`After=vllm-beam.service` instead of `Requires=`; `[Install] WantedBy=multi-user.target`; service-owned data and secrets paths; README install and reinstall-after-reboot steps; verify with `systemd-analyze verify` on the generated unit and an install from the README (on Holly, hands-on)
+- [x] 1.1 `vista.container`: `Wants=`/`After=vllm-beam.service` instead of `Requires=`; `[Install] WantedBy=multi-user.target`; service-owned data and secrets paths; README install and reinstall-after-reboot steps; verify with `systemd-analyze verify` on the generated unit and an install from the README (on Holly, hands-on)
 - [ ] 1.2 Run as the `vista` service account; check `/dev/kvm` and Beam's loopback under it, and record the outcome in the README; verify by starting the unit as `vista` on Holly (hands-on)
-- [ ] 1.3 `build-image.sh` takes a release tag, refuses a dirty tree, passes `--base-path` to the UI build, and records the tag for the version route; verify by building and calling `/version`
+- [x] 1.3 `build-image.sh` takes a release tag, refuses a dirty tree, passes `--base-path` to the UI build, and records the tag for the version route; verify by building and calling `/version`
 - [ ] 1.4 `vista.env.example` split into non-secret env and a root-owned secrets file (encryption key, MCP secret, Slack tokens, server model key); verify the hosted startup refusal from multi-user-hosted 1.3 fires when the secrets file is missing
-- [ ] 1.5 Start `deploy/holly/ANSIBLE-HANDOFF.md`: one entry per host change (what, the exact command or file with its repo source and target, how to check it after a reboot), beginning with this group's units, `storage.conf` and the `vista` account; verify every sudo step in the README has an entry
-- [ ] 1.6 Dev-sign-in test mode on Holly (design D8): README steps that start `scripts/dev-gateway.py` on Holly's loopback and set the backend's issuer and sign-out to it; verify by signing in as `alice` and `bob` through `ssh -L 3100:localhost:3100 holly` and running a chat on Beam and a dry-run Odo job (hands-on)
+- [x] 1.5 Start `deploy/holly/ANSIBLE-HANDOFF.md`: one entry per host change (what, the exact command or file with its repo source and target, how to check it after a reboot), beginning with this group's units, `storage.conf` and the `vista` account; verify every sudo step in the README has an entry
+- [x] 1.6 Dev-sign-in test mode on Holly (design D8): README steps that start `scripts/dev-gateway.py` on Holly's loopback and set the backend's issuer and sign-out to it; verify by signing in as `alice` and `bob` through `ssh -L 3100:localhost:3100 holly` and running a chat on Beam and a dry-run Odo job (hands-on)
 
 ## 2. TLS front (needs 1)
 
