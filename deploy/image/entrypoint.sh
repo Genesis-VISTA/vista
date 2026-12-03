@@ -7,6 +7,20 @@
 # written by build-image.sh, is recorded beside the store to tell.
 set -euo pipefail
 
+# Hosted, both secrets come from the secrets file (deploy/holly/README.md, step 3).
+# Refused here, before launch.sh: with the development sign-in on, launch.sh
+# --hosted would make up a fresh key, and every researcher's saved credentials
+# would be unreadable from then on (holly-deployment 1.4). The backend refuses
+# too, but only when no key at all reaches it.
+if [[ "${VISTA_BACKEND_DEPLOYMENT:-}" == hosted ]]; then
+  for name in VISTA_BACKEND_ENCRYPTION_KEY VISTA_MCP_SECRET; do
+    if [[ -z "${!name:-}" ]]; then
+      echo "entrypoint: hosted, and $name is not set: refusing to start. It belongs in the secrets file (deploy/holly/README.md, step 3)." >&2
+      exit 1
+    fi
+  done
+fi
+
 SANDBOX_TAR=/app/sandbox/vista-sandbox.tar
 SANDBOX_DIGEST="$(cat "$SANDBOX_TAR.digest")"
 LOADED="$MSB_HOME/vista-sandbox.digest"
