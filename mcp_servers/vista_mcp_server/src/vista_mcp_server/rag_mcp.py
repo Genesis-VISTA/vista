@@ -345,6 +345,24 @@ def _refresh_kb(slug: str) -> None:
             _kbs[slug] = reopened
 
 
+def _load_encoder() -> SentenceTransformer:
+    """
+    The embedding model from the local cache, downloading it only when it is not there.
+
+    The revision is a pinned commit, so a cached snapshot is all there is to load, yet
+    without `local_files_only` the Hub client still asks huggingface.co about every
+    file on each start, and a failed request is fatal: on Holly, a reset from OLCF's
+    proxy stopped the MCP server from starting at all (2026-12-03). Offline
+    (`HF_HUB_OFFLINE=1`, as the packages run) a miss still fails, as it should.
+    """
+    kwargs = {"revision": settings.rag_model_revision, "device": settings.embed_device}
+    try:
+        return SentenceTransformer(settings.rag_model, local_files_only=True, **kwargs)
+    except (OSError, ValueError):
+        logger.info("RAG: %s is not in the cache; downloading it", settings.rag_model)
+        return SentenceTransformer(settings.rag_model, **kwargs)
+
+
 @lifespan
 async def app_lifespan(server):
     """Load the embedding model and open ChromaDB collections at startup."""
@@ -356,11 +374,7 @@ async def app_lifespan(server):
         settings.rag_model_revision[:12],
         settings.embed_device or "auto",
     )
-    _encoder = SentenceTransformer(
-        settings.rag_model,
-        revision=settings.rag_model_revision,
-        device=settings.embed_device,
-    )
+    _encoder = _load_encoder()
 
     if not _register_new_kbs():
         logger.warning(

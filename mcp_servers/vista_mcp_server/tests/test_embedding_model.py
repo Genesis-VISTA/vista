@@ -268,3 +268,35 @@ def test_instruction_reaches_the_model(offline_encoder) -> None:
         "the instruction prefix did not change the query vector, so "
         "sentence-transformers is not applying it"
     )
+
+
+class _RecordingEncoder:
+    """Records each `SentenceTransformer` call; a cache miss when `cached` is False."""
+
+    calls: list[dict] = []
+    cached = True
+
+    def __init__(self, name, **kwargs):
+        type(self).calls.append({"name": name, **kwargs})
+        if kwargs.get("local_files_only") and not type(self).cached:
+            raise OSError("not in the cache")
+
+
+@pytest.mark.parametrize("cached", [True, False])
+def test_the_encoder_loads_from_the_cache_before_the_network(monkeypatch, cached):
+    """A cached model never reaches huggingface.co; a missing one is downloaded once."""
+    monkeypatch.setattr(_RecordingEncoder, "calls", [])
+    monkeypatch.setattr(_RecordingEncoder, "cached", cached)
+    monkeypatch.setattr(rag_mcp, "SentenceTransformer", _RecordingEncoder)
+
+    rag_mcp._load_encoder()
+
+    first = _RecordingEncoder.calls[0]
+    assert first["local_files_only"] is True
+    assert first["revision"] == settings.rag_model_revision
+    if cached:
+        assert len(_RecordingEncoder.calls) == 1
+    else:
+        assert len(_RecordingEncoder.calls) == 2
+        assert "local_files_only" not in _RecordingEncoder.calls[1]
+        assert _RecordingEncoder.calls[1]["revision"] == settings.rag_model_revision

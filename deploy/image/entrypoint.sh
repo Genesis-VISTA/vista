@@ -55,7 +55,8 @@ fi
 # while that is on, so a tunnel to it is signed in. Its certificate is in /tls
 # (the host's secrets/tls); a self-signed one is made there on first start, as the
 # collaboration server's launch.sh does, until Holly has one from a CA. Restarted
-# if it ends, and its log is beside the services'.
+# if it ends. It logs to the container's output (the unit's journal), not
+# /app/logs, which launch.sh starts afresh after this.
 if [[ -n "${VISTA_TLS_PORT:-}" ]]; then
   export VISTA_TLS_CERT="${VISTA_TLS_CERT:-/tls/cert.pem}" VISTA_TLS_KEY="${VISTA_TLS_KEY:-/tls/key.pem}"
   if [[ ! -s "$VISTA_TLS_CERT" || ! -s "$VISTA_TLS_KEY" ]]; then
@@ -77,10 +78,9 @@ if [[ -n "${VISTA_TLS_PORT:-}" ]]; then
     export VISTA_TLS_UPSTREAM="${VISTA_TLS_UPSTREAM:-http://127.0.0.1:${PORT:-3000}}"
   fi
   echo "entrypoint: TLS front on :$VISTA_TLS_PORT in front of $VISTA_TLS_UPSTREAM"
-  mkdir -p /app/logs
   (
     while :; do
-      node /app/deploy/image/tls-front.mjs >> /app/logs/tls-front.log 2>&1 || true
+      node /app/deploy/image/tls-front.mjs 2>&1 | sed -u 's/^/[tls] /' || true
       sleep 2
     done
   ) &

@@ -165,7 +165,8 @@ the collaboration server accepts Obsidian's tokens, not the development sign-in'
 Through the TLS front too (`VISTA_TLS_PORT=8443` in `vista.env`, which fronts the development
 sign-in while it is on): add `-L 8443:127.0.0.1:8443` to the tunnel, open
 https://127.0.0.1:8443/vista/ui, accept the self-signed certificate, and run a chat; its reply
-streams in as it is written. The front's log is `/app/logs/tls-front.log` in the container.
+streams in as it is written. The front logs to the unit's journal, each line starting `[tls]`
+(`sudo journalctl -u vista | grep '\[tls\]'`).
 While the development sign-in is on, the front listens on loopback only, since the sign-in hands
 anyone a token. Once it is off, `:8443` listens on every address, with no firewall (design D1):
 anyone reaching it still needs an Obsidian token the backend verifies.
