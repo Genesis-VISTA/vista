@@ -26,8 +26,15 @@ AddDevice=/dev/kvm
 # conversation ~40 with the image's TOKIO_WORKER_THREADS cap (hosted allows 40
 # sandboxes in all); without the cap it was ~450, and the next sandbox start hung.
 PidsLimit=8192
-# :U gives each folder to the container's user (ubuntu). Which host account
-# that is, root's mapping or the vista account's, is README step "Run as vista".
+# Its own user namespace (holly-deployment D3): container uid/gid 0-65535 are host
+# 9000000-9065535, so no process in it is root on Holly, nor any real account.
+# A fixed range, not UserNS=auto: auto takes its range from a `containers` line in
+# /etc/subuid, which Holly's Ansible writes from a template (ANSIBLE-HANDOFF entry 6).
+# The range sits clear of that template's (3000000 upward, one 65536 block a user).
+UIDMap=0:9000000:65536
+GIDMap=0:9000000:65536
+# :U gives each folder to the container's user (ubuntu, uid 1000, so host uid
+# 9001000); the range is fixed, so this re-owns the data only once.
 Volume=/scratch/vista/data:/data:U
 # Slack's two tokens, one file each (VISTA_BACKEND_SECRETS__DIRECTORY), kept out
 # of the data folder like the rest of the secrets.

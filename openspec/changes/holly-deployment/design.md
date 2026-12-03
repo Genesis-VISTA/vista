@@ -60,10 +60,15 @@ first, keep the record in git).
 
 ### D3. Unprivileged in its own user namespace; release image
 
-Root's podman keeps running the unit, with `UserNS=auto`: the container gets its own range of
-host uids, so a process that escapes it is an unprivileged nobody on Holly. Host networking,
-`/dev/kvm` and the unit stay as they are, and nothing needs linger. Volume ownership (`:U`) is
-re-checked under the new uid range. Decided with Sam, 2026-12-01. *Alternatives:* rootless
+Root's podman keeps running the unit, in a user namespace of its own: the container gets its own
+range of host uids, so a process that escapes it is an unprivileged nobody on Holly. Host
+networking, `/dev/kvm` and the unit stay as they are, and nothing needs linger. Volume ownership
+(`:U`) is re-checked under the new uid range. Decided with Sam, 2026-12-01. The range is fixed,
+`UIDMap`/`GIDMap` `0:9000000:65536`, rather than `UserNS=auto` as first planned: auto takes its
+range from a `containers` line in `/etc/subuid`, which on Holly is written by Ansible from a
+template (users from 3000000 upward) and has none, and a fixed range keeps `:U` from re-owning
+the data on a start that picks another (found 2026-12-03). The handoff note asks Ansible to
+keep the range free. *Alternatives:* rootless
 podman under `vista` (needs `loginctl enable-linger vista` for its user systemd and
 `/run/user/910`, cgroup delegation, and more host changes for Ansible); running VISTA like the
 collaboration server, a system unit with `User=vista` and no container (loses the image's
@@ -171,8 +176,10 @@ MR to main, carrying this change and `multi-user-hosted`, opens after H7.
 - [The route's rollout affects every tenant on Obsidian] → batch it with the certificate fix,
   in one MR to Jesse's repo, tested on a staging tenant first if one exists.
 - [A Node TLS front mishandles SSE or websockets] → a streaming test through it in group 2.
-- [`UserNS=auto` breaks `/dev/kvm` or the volumes' ownership] → group 1.2 checks both; fall back
-  to a fixed `UIDMap`, or to rootless under `vista` (D3).
+- [The container's own uid range breaks `/dev/kvm` or the volumes' ownership] → group 1.2 checks
+  both; fall back to rootless under `vista` (D3).
+- [Ansible later hands 9000000-9065535 to a user] → the handoff note asks it to keep the range
+  free (entry 6).
 - [`:8443` reachable from the facility network] → every API request needs a verified token
   (D1); the development sign-in is checked off before acceptance (7.0).
 - [Losing Holly's pool loses everything since the last off-host copy, and there is none yet] →

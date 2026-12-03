@@ -17,7 +17,7 @@ Everything is under `/scratch/vista`, the service's own folder:
 
 | Path | What | Owner, mode |
 | --- | --- | --- |
-| `/scratch/vista/data` | the data folder (`/data` in the container): database, files, knowledge bases | the container's user (see "Run as vista") |
+| `/scratch/vista/data` | the data folder (`/data` in the container): database, files, knowledge bases | the container's `ubuntu`, host uid 9001000 (step 6) |
 | `/scratch/vista/vista.env` | non-secret settings, from `vista.env.example` | root, 0644 |
 | `/scratch/vista/secrets/vista.secrets` | encryption key and MCP secret, from `vista.secrets.example` | root, 0600 |
 | `/scratch/vista/secrets/slack` | Slack's two token files (`/secrets` in the container) | the container's user, 0700 |
@@ -119,19 +119,26 @@ sudo journalctl -u vista -u vllm-beam -f
 
 Beam takes a while to load; until it answers, VISTA is up and its server model unavailable.
 
-## 6. Run as vista
+## 6. Unprivileged, in its own user namespace
 
-The container should not run as root's user. Try, in order, and record the outcome here and in
-`ANSIBLE-HANDOFF.md` (entry 6):
+Root's podman runs the unit, but the container has a user namespace of its own:
+`UIDMap=0:9000000:65536` and `GIDMap=` the same in `vista.container`. Its root is host uid
+9000000 and its `ubuntu` user (uid 1000) is host uid 9001000, so a process that escapes it is
+nobody on Holly. Host networking (Beam on `127.0.0.1:8100`), `/dev/kvm` (world-rw on Holly) and
+the unit are unchanged; nothing needs linger. The first start after the change re-owns
+`/scratch/vista/data` and `/scratch/vista/secrets/slack` to 9001000 (`:U`; 1.1 GB on
+2026-12-03, a few seconds). The range is fixed rather than `UserNS=auto`, which would need a
+`containers` line in Holly's Ansible-managed `/etc/subuid` (`ANSIBLE-HANDOFF.md`, entry 6).
 
-1. Rootless podman under `vista` (`User=vista` and `Group=vista` in `vista.container`'s
-   `[Service]`): needs linger for `vista` (`/run/user/910`), `/dev/kvm` (world-rw on Holly), and
-   Beam on `127.0.0.1:8100` with host networking.
-2. Rootful podman with the container's user mapped to uid 910, so the files in
-   `/scratch/vista/data` are `vista`'s.
+Check:
 
-Check: the backend's process is not root, a code tool runs in the sandbox (it needs
-`/dev/kvm`), and a chat reaches Beam.
+```bash
+ps -o user=,pid=,args= -p "$(pgrep -f vista-backend | head -1)"   # 9001000, not root
+sudo podman inspect vista --format '{{.HostConfig.IDMappings.UidMap}}'
+stat -c '%u %n' /scratch/vista/data
+```
+
+then a chat that runs a command in the sandbox (it needs `/dev/kvm`) and reaches Beam.
 
 ## 7. Try it through a tunnel
 

@@ -66,14 +66,18 @@ uses it yet.
   `sudo podman image exists vista-server:latest`.
 - **Status:** nothing to do (survey of 2026-11-30); listed so it stays true.
 
-## 6. The account VISTA runs as
+## 6. The uid range VISTA's container runs in
 
-- **What:** `vista` (uid 910), the account the collaboration server already runs as.
-- **To be decided** by the README's "Run as vista" step: rootless podman under `vista` (then
-  linger for it, `/var/lib/systemd/linger/vista`, is a host change too), or rootful podman with
-  the container's user mapped to uid 910.
-- **After a reboot:** `ps -o user= -C next-server` (or the backend's process) is not `root`.
-- **Status:** open.
+- **What:** rootful podman runs `vista.container` in a user namespace of its own,
+  `UIDMap=0:9000000:65536` and `GIDMap=0:9000000:65536` (the unit itself, entry 1): host uids
+  and gids 9000000-9065535. No file on the host changes. The ask is that Ansible keep that
+  range free: never give it to a user in the `subuid.j2`/`subgid.j2` templates (which start at
+  3000000, one 65536 block a user) or to an account. If Ansible would rather own it, a
+  `containers:9000000:65536` line in both templates lets the unit use `UserNS=auto` instead.
+- **After a reboot:** `ps -o user= -p "$(pgrep -f vista-backend | head -1)"` shows 9001000, and
+  `stat -c %u /scratch/vista/data` too.
+- **Status:** made 2026-12-03 (holly-deployment 1.2). The `vista` account (uid 910) stays the
+  collaboration server's; VISTA's container does not use it.
 
 Still to come, each with its own entry when its step lands: the firewall rule for `:8443`
 (group 2), the data dataset and its snapshot and backup timers (group 4), the Prometheus scrape
