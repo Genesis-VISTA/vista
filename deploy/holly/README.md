@@ -13,7 +13,8 @@ Two system services:
   starting VISTA starts Beam, and stopping Beam leaves VISTA serving, with the server model
   shown as unavailable.
 
-Everything is under `/scratch/vista`, the service's own folder:
+Everything is under `/scratch/vista`, the service's own ZFS dataset (`nvme_pool/scratch/vista`,
+step 8), snapshotted nightly:
 
 | Path | What | Owner, mode |
 | --- | --- | --- |
@@ -188,18 +189,79 @@ sudo systemctl restart vista
 Back to the previous release: `sudo podman tag localhost/vista-server:<old-tag>
 localhost/vista-server:latest` and restart.
 
+## 8. Data on its own dataset, with snapshots
+
+`/scratch/vista` is a ZFS dataset of its own, `nvme_pool/scratch/vista`, a child of `/scratch`'s
+(`nvme_pool/scratch`), so it can be snapshotted alone (design D7). It inherits its mountpoint
+and compression from `/scratch`, and shares the pool's space. Holly's Ansible imports the pool at
+boot and leaves child datasets alone (`nvme_pool/perf_testing`, made by hand, outlived three
+boots), so a reboot keeps it.
+
+Moving an existing install onto it, once (about five minutes down). The old folder stays until
+VISTA is checked on the dataset:
+
+```bash
+sudo systemctl stop vista
+sudo mv /scratch/vista /scratch/vista.old
+sudo zfs create nvme_pool/scratch/vista              # mounts at /scratch/vista
+sudo cp -a /scratch/vista.old/. /scratch/vista/
+sudo diff -rq /scratch/vista.old /scratch/vista && echo same
+sudo systemctl start vista
+```
+
+Back out before `vista.old` is removed: `sudo systemctl stop vista`,
+`sudo zfs destroy -r nvme_pool/scratch/vista`, `sudo mv /scratch/vista.old /scratch/vista`,
+start. Once VISTA is checked on the dataset: `sudo rm -rf /scratch/vista.old`.
+
+The nightly snapshot keeps the newest 14 named `auto-*` (`vista-snapshot.service`, run at 03:17
+by `vista-snapshot.timer`). VISTA keeps running: a snapshot is atomic, and SQLite in WAL mode
+recovers from one as from a power cut.
+
+```bash
+sudo install -m 0644 deploy/holly/vista-snapshot.service deploy/holly/vista-snapshot.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now vista-snapshot.timer
+sudo systemctl start vista-snapshot.service                        # one now, to check
+zfs list -t snapshot -o name,creation,used -r nvme_pool/scratch/vista
+```
+
+A snapshot taken by hand (`sudo zfs snapshot nvme_pool/scratch/vista@before-<tag>`, before an
+upgrade) is never pruned; remove it with `sudo zfs destroy`.
+
+**Restore.** A file, from a snapshot's read-only copy:
+`sudo cp -a /scratch/vista/.zfs/snapshot/<name>/<path> <somewhere>`. Everything, back to a
+snapshot (later snapshots are destroyed with `-r`): `sudo systemctl stop vista`,
+`sudo zfs rollback -r nvme_pool/scratch/vista@<name>`, `sudo systemctl start vista`. To check a
+snapshot without touching the live data, clone it and look:
+`sudo zfs clone -o mountpoint=/scratch/vista-check nvme_pool/scratch/vista@<name> nvme_pool/scratch/vista-check`,
+then `sudo zfs destroy nvme_pool/scratch/vista-check`.
+
+**The encryption key, off Holly.** A snapshot is on the same pool, so the key is copied to
+Sam's password manager by hand. Print it in an SSH session of your own, **not** a shared or
+recorded terminal (an agent reading the pane would read the key), copy it, then clear the screen:
+
+```bash
+sudo grep '^VISTA_BACKEND_ENCRYPTION_KEY=' /scratch/vista/secrets/vista.secrets; echo 'Press Enter once copied.'; read -r _; clear
+```
+
+Who holds it: Sam (baumannsk). A lost Holly copy is restored from it into `vista.secrets`.
+
 ## After a reboot
 
 Until Ansible owns them, the units and (unless root's image store was moved to `/scratch`) the
-image are gone; `/scratch/vista` is not.
+image are gone; `/scratch/vista`, its dataset and its snapshots are not.
 
 ```bash
 sudo install -m 0644 deploy/holly/vllm-beam.service /etc/systemd/system/
 sudo install -m 0644 deploy/holly/vista.container /etc/containers/systemd/
+sudo install -m 0644 deploy/holly/vista-snapshot.service deploy/holly/vista-snapshot.timer /etc/systemd/system/
 podman save vista-server:<tag> | sudo podman load        # if root's store was emptied
 sudo podman tag localhost/vista-server:<tag> localhost/vista-server:latest
-sudo systemctl daemon-reload && sudo systemctl start vista
+sudo systemctl daemon-reload && sudo systemctl start vista && sudo systemctl enable --now vista-snapshot.timer
 ```
+
+Check the snapshots are still being taken, since a timer left out stops them silently:
+`systemctl list-timers vista-snapshot.timer` names the next run, and the newest `auto-*` in
+`zfs list -t snapshot -r nvme_pool/scratch/vista` is less than a day old.
 
 ## Back to the step-2 pilot
 
@@ -208,5 +270,5 @@ sudo systemctl daemon-reload && sudo systemctl start vista
 
 ## Not here yet
 
-The TLS front on `:8443` and its firewall rule, the data dataset with snapshots and backups,
-the upgrade runbook and metrics, and the Obsidian route: holly-deployment groups 2, 4, 6 and 5.
+The upgrade runbook and the Obsidian route: holly-deployment groups 6 and 5. An off-host copy
+of the data is a follow-up (design D7).

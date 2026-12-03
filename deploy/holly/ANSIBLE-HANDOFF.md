@@ -46,7 +46,7 @@ uses it yet.
   Which account owns `data` is entry 6.
 - **After a reboot:** `ls -ld /scratch/vista/data /scratch/vista/secrets` shows the same owners
   and modes.
-- **Status:** in use from the hosted install. To be replaced by a ZFS dataset (group 4).
+- **Status:** in use from the hosted install. Since group 4 it is a ZFS dataset (entry 7).
 
 ## 4. The secrets file
 
@@ -79,7 +79,27 @@ uses it yet.
 - **Status:** made 2026-12-03 (holly-deployment 1.2). The `vista` account (uid 910) stays the
   collaboration server's; VISTA's container does not use it.
 
-Still to come, each with its own entry when its step lands: the firewall rule for `:8443`
-(group 2), the data dataset and its snapshot and backup timers (group 4), the Prometheus scrape
-(group 6), and, when the note is finished (group 3), `nvidia-fabricmanager` and the
-collaboration server's unit.
+## 7. VISTA's ZFS dataset
+
+- **What:** `nvme_pool/scratch/vista`, a child of `nvme_pool/scratch` (`/scratch`), mounted at
+  `/scratch/vista` by inheritance, holding what entry 3 lists. Made once with
+  `zfs create nvme_pool/scratch/vista` (README step 8); it lives in the pool, so it survives a
+  reboot. The ask is that the boot playbook keep leaving `nvme_pool`'s child datasets alone,
+  as it has `nvme_pool/perf_testing` since 2026-10-16, and never recreate or destroy this one.
+- **After a reboot:** `zfs list nvme_pool/scratch/vista` shows it mounted at `/scratch/vista`.
+- **Status:** made 2026-12-03 (holly-deployment 4.1).
+
+## 8. The nightly snapshot timer
+
+- **What:** `deploy/holly/vista-snapshot.service` and `deploy/holly/vista-snapshot.timer`, in
+  `/etc/systemd/system/`, the timer enabled (`systemctl enable --now vista-snapshot.timer`). A
+  snapshot `nvme_pool/scratch/vista@auto-<date>` at 03:17, the newest 14 kept. The root is
+  tmpfs, so until Ansible installs them the README's "After a reboot" does, and snapshots stop
+  silently if it is skipped.
+- **After a reboot:** `systemctl list-timers vista-snapshot.timer` names the next run, and the
+  newest `auto-*` snapshot is under a day old.
+- **Status:** installed 2026-12-03 (holly-deployment 4.1).
+
+Still to come when the note is finished (group 3): `nvidia-fabricmanager` and the collaboration
+server's unit. There is no firewall rule (design D1) and no metrics scrape (dropped, a
+follow-up).

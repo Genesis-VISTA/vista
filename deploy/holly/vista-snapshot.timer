@@ -1,0 +1,15 @@
+# Nightly snapshot of VISTA's data (vista-snapshot.service). Holly's root is
+# tmpfs, so this file and the service are reinstalled after a reboot until
+# Ansible owns them (ANSIBLE-HANDOFF.md, entry 8); the snapshots themselves are in
+# the pool and survive.
+[Unit]
+Description=Nightly snapshot of VISTA's data
+
+[Timer]
+OnCalendar=*-*-* 03:17:00
+# A run missed while the timer was stopped is taken when it starts again. Not
+# across a reboot: the timer's record of its last run is on the tmpfs root too.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

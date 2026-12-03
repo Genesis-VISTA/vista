@@ -1,0 +1,16 @@
+# A snapshot of VISTA's data, keeping the newest 14 (holly-deployment D7).
+# Run nightly by vista-snapshot.timer; both go in /etc/systemd/system/
+# (deploy/holly/README.md, step 8; ANSIBLE-HANDOFF.md, entry 8).
+#
+# The dataset holds /scratch/vista: the data, the env and the secrets. A ZFS
+# snapshot is atomic and VISTA keeps running: its SQLite database (WAL mode)
+# recovers from one as from a power cut. Only snapshots named auto-* are pruned,
+# so one taken by hand (before an upgrade, say) stays until removed by hand.
+[Unit]
+Description=Snapshot VISTA's data (nvme_pool/scratch/vista), keeping the newest 14
+RequiresMountsFor=/scratch/vista
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c 'zfs snapshot "nvme_pool/scratch/vista@auto-$(date +%%Y%%m%%d-%%H%%M)"'
+ExecStart=/bin/bash -c 'zfs list -H -t snapshot -o name -s creation -d 1 nvme_pool/scratch/vista | grep "@auto-" | head -n -14 | xargs -r -n 1 zfs destroy'
