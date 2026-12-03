@@ -176,18 +176,59 @@ Off, for Obsidian: remove the `VISTA_DEV_GATEWAY` line, set `VISTA_BACKEND_SIGN_
 gateway's logout, `sudo systemctl restart vista`, and check that
 `ss -ltn | grep ':3100 '` prints nothing.
 
-## Update
+## Upgrade
 
-```bash
-git pull && git tag <new-tag>        # or switch to the new release tag
-BUILD_INPUTS_DIR=/scratch/baumannsk/vista-build-inputs CONTAINER_RUNTIME=podman ./deploy/image/build-image.sh <new-tag>
-podman save vista-server:<new-tag> | sudo podman load
-sudo podman tag localhost/vista-server:<new-tag> localhost/vista-server:latest
-sudo systemctl restart vista
-```
+A new release, with about a minute down and no work lost (design D4; the spec's "Upgrades do
+not lose work"). What a restart does to work in progress:
 
-Back to the previous release: `sudo podman tag localhost/vista-server:<old-tag>
-localhost/vista-server:latest` and restart.
+- **Job watches** survive: each resumes at startup and reads its job at once, so a job that
+  ended while VISTA was down is still reported in its conversation.
+- **Queued messages** survive: every inbox with something queued may start a turn after the
+  start.
+- **A turn running at the restart** is cut off, and its conversation shows it as interrupted.
+- **Background commands in a sandbox** do not survive: each is recorded as interrupted, and the
+  agent is told on the researcher's next message.
+
+1. **Announce** it to the researchers, with the time, about a minute down, and that running
+   turns and background commands are cut off while job watches carry on.
+2. **Build** the release while VISTA keeps serving (`git pull` through OLCF's proxy is
+   sometimes reset; run it again):
+
+   ```bash
+   git pull --ff-only && git tag <new-tag>        # or check out the release tag
+   BUILD_INPUTS_DIR=/scratch/baumannsk/vista-build-inputs CONTAINER_RUNTIME=podman ./deploy/image/build-image.sh <new-tag>
+   podman save vista-server:<new-tag> | sudo podman load
+   ```
+
+3. **Wait until idle**: `sudo python3 deploy/holly/vista-idle.py` prints the turns running,
+   background commands and job watches, and says `IDLE` once a restart cuts nothing short. Run
+   it again until it does, or go ahead at the announced time.
+4. **Snapshot**, so the data can go back if the release goes wrong:
+   `sudo zfs snapshot nvme_pool/scratch/vista@before-<new-tag>`.
+5. **Switch and restart.** Install the unit too if the release changed it:
+
+   ```bash
+   sudo podman tag localhost/vista-server:<new-tag> localhost/vista-server:latest
+   sudo install -m 0644 deploy/holly/vista.container /etc/containers/systemd/ && sudo systemctl daemon-reload
+   sudo systemctl restart vista
+   ```
+
+6. **Check recovery**: `curl -s --noproxy '*' http://127.0.0.1:8001/version` names `<new-tag>`;
+   `sudo podman exec vista grep 'Background tasks:' /app/logs/backend.log` says how many
+   commands were interrupted and watches resumed; a chat runs, and a watched job's conversation
+   gets its result when the job ends.
+
+**Beam and the GPUs.** `vista.container` wants `vllm-beam.service`, so starting or restarting
+VISTA starts Beam too if it is stopped: about 70 GB on each of Holly's GPUs, which the rest of
+the team shares. To free them, `sudo systemctl stop vllm-beam`; VISTA keeps serving and shows the
+server model as unavailable until `sudo systemctl start vllm-beam`.
+
+**Back to the previous release**: `sudo podman tag localhost/vista-server:<old-tag>
+localhost/vista-server:latest` and `sudo systemctl restart vista`. The data stays as the new
+release left it; only if that release damaged it, stop VISTA and
+`sudo zfs rollback -r nvme_pool/scratch/vista@before-<new-tag>` (everything since the snapshot is
+lost), then start. Remove a `before-*` snapshot once the release has settled:
+`sudo zfs destroy nvme_pool/scratch/vista@before-<new-tag>`.
 
 ## 8. Data on its own dataset, with snapshots
 
@@ -275,5 +316,5 @@ Check the snapshots are still being taken, since a timer left out stops them sil
 
 ## Not here yet
 
-The upgrade runbook and the Obsidian route: holly-deployment groups 6 and 5. An off-host copy
+The Obsidian route: holly-deployment group 5. An off-host copy
 of the data is a follow-up (design D7).
