@@ -13,6 +13,7 @@
 #   ./scripts/ci-local.sh electron         # typecheck + routing tests for the window
 #   ./scripts/ci-local.sh install          # shellcheck + tests for the one-line installers
 #   ./scripts/ci-local.sh launcher         # the package launchers' supervised mode
+#   ./scripts/ci-local.sh image            # the server image's TLS front
 #   ./scripts/ci-local.sh docs             # relative links in the Markdown docs + the site manifest + a strict build of the published pages
 #   ./scripts/ci-local.sh install-hooks    # point git at .githooks (lint on commit)
 #
@@ -34,7 +35,7 @@ TARGETS=()
 ACTIONS=()
 
 usage() {
-  sed -n '2,22p' "$0" | sed -E 's/^# ?//'
+  sed -n '2,23p' "$0" | sed -E 's/^# ?//'
 }
 
 die() {
@@ -327,6 +328,12 @@ launcher_test() {
   fi
 }
 
+# The server image's TLS front (deploy/image/tls-front.mjs). Mirrors image:test.
+image_test() {
+  ensure_npm
+  run_job "image:test (tls-front)" 0 node --test "$REPO_ROOT/deploy/image/tls-front.test.mjs"
+}
+
 # Relative links and anchors in the tracked Markdown files (docs:links), and
 # docs/site.toml accounting for every docs/*.md (docs:manifest). The manifest
 # check needs Python >= 3.11 for tomllib, so it runs under uv here; CI's image has it.
@@ -375,7 +382,7 @@ while [[ $# -gt 0 ]]; do
     install-hooks)
       INSTALL_HOOKS=true
       ;;
-    backend|collab|ui|mcp|electron|install|launcher|docs|all)
+    backend|collab|ui|mcp|electron|install|launcher|image|docs|all)
       TARGETS+=("$1")
       ;;
     lint|test|tests)
@@ -497,6 +504,9 @@ if want_target docs && want_action test; then
 fi
 if want_target launcher && want_action test; then
   run_section "launcher test" launcher_test
+fi
+if want_target image && want_action test; then
+  run_section "image test" image_test
 fi
 
 if [[ "$FAILED" -ne 0 ]]; then

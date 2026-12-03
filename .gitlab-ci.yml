@@ -386,6 +386,19 @@ launcher:test:
     - bash scripts/tests/mac_dev_launcher_test.sh
     - pwsh -NoProfile -File scripts/tests/package_launcher_supervised_test.ps1
 
+# ─── Server image ───────────────────────────────────────────────────────────
+#
+# The server image's TLS front (deploy/image/tls-front.mjs, holly-deployment 2.1):
+# a stream arrives as it is written, a websocket is tunnelled, a UI that is down
+# is a 502. Hermetic: a fake UI and a throwaway certificate.
+image:test:
+  stage: test
+  image: node:22-slim
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends openssl >/dev/null
+  script:
+    - node --test deploy/image/tls-front.test.mjs
+
 # ─── Docs ───────────────────────────────────────────────────────────────────
 #
 # Relative links and #anchors in every tracked Markdown file. Offline: external

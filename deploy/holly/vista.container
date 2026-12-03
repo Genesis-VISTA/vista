@@ -39,6 +39,9 @@ Volume=/scratch/vista/data:/data:U
 # Slack's two tokens, one file each (VISTA_BACKEND_SECRETS__DIRECTORY), kept out
 # of the data folder like the rest of the secrets.
 Volume=/scratch/vista/secrets/slack:/secrets:U
+# The TLS front's certificate and key (VISTA_TLS_PORT; a self-signed pair is made
+# here on first start).
+Volume=/scratch/vista/secrets/tls:/tls:U
 # Non-secret settings, then the secrets: a root-only file podman reads at start.
 EnvironmentFile=/scratch/vista/vista.env
 EnvironmentFile=/scratch/vista/secrets/vista.secrets

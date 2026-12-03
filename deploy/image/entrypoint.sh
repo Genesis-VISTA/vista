@@ -50,5 +50,41 @@ if [[ "${VISTA_DEV_GATEWAY:-}" == 1 ]]; then
   dev_gateway=(--hosted)
 fi
 
+# VISTA_TLS_PORT: the TLS front (deploy/image/tls-front.mjs), the one port beyond
+# loopback (holly-deployment D1). It fronts the UI, or the development sign-in
+# while that is on, so a tunnel to it is signed in. Its certificate is in /tls
+# (the host's secrets/tls); a self-signed one is made there on first start, as the
+# collaboration server's launch.sh does, until Holly has one from a CA. Restarted
+# if it ends, and its log is beside the services'.
+if [[ -n "${VISTA_TLS_PORT:-}" ]]; then
+  export VISTA_TLS_CERT="${VISTA_TLS_CERT:-/tls/cert.pem}" VISTA_TLS_KEY="${VISTA_TLS_KEY:-/tls/key.pem}"
+  if [[ ! -s "$VISTA_TLS_CERT" || ! -s "$VISTA_TLS_KEY" ]]; then
+    echo "entrypoint: no certificate at $VISTA_TLS_CERT; making a self-signed one"
+    name="$(hostname -f 2>/dev/null || hostname)"
+    (
+      umask 077
+      openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
+        -subj "/CN=$name" -addext "subjectAltName=DNS:$name,DNS:localhost,IP:127.0.0.1" \
+        -keyout "$VISTA_TLS_KEY" -out "$VISTA_TLS_CERT" 2>/dev/null
+    )
+  fi
+  if [[ "${VISTA_DEV_GATEWAY:-}" == 1 ]]; then
+    export VISTA_TLS_UPSTREAM="${VISTA_TLS_UPSTREAM:-http://127.0.0.1:${VISTA_GATEWAY_PORT:-3100}}"
+    # The development sign-in hands anyone a token, so in front of it the TLS
+    # front is loopback only, whatever VISTA_TLS_HOST says: reached by a tunnel.
+    export VISTA_TLS_HOST=127.0.0.1
+  else
+    export VISTA_TLS_UPSTREAM="${VISTA_TLS_UPSTREAM:-http://127.0.0.1:${PORT:-3000}}"
+  fi
+  echo "entrypoint: TLS front on :$VISTA_TLS_PORT in front of $VISTA_TLS_UPSTREAM"
+  mkdir -p /app/logs
+  (
+    while :; do
+      node /app/deploy/image/tls-front.mjs >> /app/logs/tls-front.log 2>&1 || true
+      sleep 2
+    done
+  ) &
+fi
+
 # Headless: in logs mode launch.sh opens the Electron window unless told not to.
 exec /app/launch.sh logs --prod --no-build --no-electron "${dev_gateway[@]}" "$@"

@@ -21,6 +21,7 @@ Everything is under `/scratch/vista`, the service's own folder:
 | `/scratch/vista/vista.env` | non-secret settings, from `vista.env.example` | root, 0644 |
 | `/scratch/vista/secrets/vista.secrets` | encryption key and MCP secret, from `vista.secrets.example` | root, 0600 |
 | `/scratch/vista/secrets/slack` | Slack's two token files (`/secrets` in the container) | the container's user, 0700 |
+| `/scratch/vista/secrets/tls` | the TLS front's `cert.pem` and `key.pem` (`/tls`), self-signed on first start | the container's user, 0700 |
 
 Holly's root is tmpfs, so every change outside `/scratch` and `/proj` is gone after a reboot
 until Ansible owns it: each one is listed in [ANSIBLE-HANDOFF.md](ANSIBLE-HANDOFF.md), and
@@ -57,7 +58,7 @@ What it showed on 2026-11-30:
 ```bash
 sudo install -d -m 0755 /scratch/vista
 sudo install -d -m 0750 /scratch/vista/data
-sudo install -d -o root -g root -m 0700 /scratch/vista/secrets /scratch/vista/secrets/slack
+sudo install -d -o root -g root -m 0700 /scratch/vista/secrets /scratch/vista/secrets/slack /scratch/vista/secrets/tls
 ```
 
 ## 3. Secrets
@@ -160,6 +161,14 @@ the Server model, a dry-run Odo job submits with the user's own S3M token, and w
 `sudo systemctl stop vllm-beam` VISTA keeps serving and the model picker shows the server model
 unavailable (`sudo systemctl start vllm-beam` brings it back). Collaboration does not work here:
 the collaboration server accepts Obsidian's tokens, not the development sign-in's.
+
+Through the TLS front too (`VISTA_TLS_PORT=8443` in `vista.env`, which fronts the development
+sign-in while it is on): add `-L 8443:127.0.0.1:8443` to the tunnel, open
+https://127.0.0.1:8443/vista/ui, accept the self-signed certificate, and run a chat; its reply
+streams in as it is written. The front's log is `/app/logs/tls-front.log` in the container.
+While the development sign-in is on, the front listens on loopback only, since the sign-in hands
+anyone a token. Once it is off, `:8443` listens on every address, with no firewall (design D1):
+anyone reaching it still needs an Obsidian token the backend verifies.
 
 Off, for Obsidian: remove the `VISTA_DEV_GATEWAY` line, set `VISTA_BACKEND_SIGN_OUT_URL` to the
 gateway's logout, `sudo systemctl restart vista`, and check that
