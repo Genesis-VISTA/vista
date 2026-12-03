@@ -243,7 +243,12 @@ recorded terminal (an agent reading the pane would read the key), copy it, then 
 sudo grep '^VISTA_BACKEND_ENCRYPTION_KEY=' /scratch/vista/secrets/vista.secrets; echo 'Press Enter once copied.'; read -r _; clear
 ```
 
-Who holds it: Sam (baumannsk). A lost Holly copy is restored from it into `vista.secrets`.
+Who holds it: Sam (baumannsk), in his macOS login keychain as "VISTA Holly encryption key"
+(saved with `security add-generic-password -U -a vista-holly -s "VISTA Holly encryption key" -w`,
+which prompts for it). To check the copy matches without showing either, compare
+`security find-generic-password -s "VISTA Holly encryption key" -w | tr -d '\n' | shasum -a 256 | cut -c1-12`
+with the same prefix of the key on Holly (`sudo grep '^VISTA_BACKEND_ENCRYPTION_KEY=' … | cut -d= -f2- | tr -d '\n' | sha256sum`).
+A lost Holly copy is restored from it into `vista.secrets`.
 
 ## After a reboot
 

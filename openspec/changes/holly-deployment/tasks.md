@@ -28,8 +28,8 @@ the metrics endpoint (old 6.2); the last two are follow-ups (design, Follow-ups)
 
 ## 4. Data and the encryption key (needs 1)
 
-- [ ] 4.1 VISTA's ZFS dataset (design D7): `nvme_pool/scratch/vista` mounted at `/scratch/vista`, the data moved in during a short stop, and a timer unit for nightly snapshots kept 14 days, made by hand with sudo and recorded in `ANSIBLE-HANDOFF.md`, with restore steps (a file from `.zfs/snapshot/`, or a rollback) in `deploy/holly/README.md`; verify by listing snapshots after two nights and restoring the last one onto an empty folder and starting VISTA from it (hands-on)
-- [ ] 4.2 A copy of `VISTA_BACKEND_ENCRYPTION_KEY` in Sam's password manager: a README step that prints it on Holly for Sam to copy (never into a session or a file), and the runbook naming who holds it; verify by Sam confirming the copy (hands-on)
+- [ ] 4.1 VISTA's ZFS dataset (design D7): `nvme_pool/scratch/vista` mounted at `/scratch/vista`, the data moved in during a short stop, and a timer unit for nightly snapshots kept 14 days, made by hand with sudo and recorded in `ANSIBLE-HANDOFF.md`, with restore steps (a file from `.zfs/snapshot/`, or a rollback) in `deploy/holly/README.md`; verify by listing snapshots after two nights and restoring the last one onto an empty folder and starting VISTA from it (hands-on) (dataset, move and timer done 2026-12-03; the first snapshot, `auto-20261203-1245`, cloned with `integrity ok`, 3 projects and 3 users; waits for two nightly snapshots)
+- [x] 4.2 A copy of `VISTA_BACKEND_ENCRYPTION_KEY` in Sam's password manager: a README step that prints it on Holly for Sam to copy (never into a session or a file), and the runbook naming who holds it; verify by Sam confirming the copy (hands-on) (done 2026-12-03: in Sam's macOS login keychain as "VISTA Holly encryption key"; its SHA-256 prefix matches Holly's, 38d6cf894941)
 
 ## 5. Obsidian route — EXTERNAL: Jesse's APISIX image repo, Obsidian Keycloak admins (Sam sends it)
 
