@@ -20,7 +20,7 @@ the metrics endpoint (old 6.2); the last two are follow-ups (design, Follow-ups)
 
 ## 2. TLS front (needs 1)
 
-- [ ] 2.1 `deploy/image/tls-front.mjs` on `:8443` piping to the UI on loopback, certificate from the secrets folder (self-signed made on first start, as the collab server's `launch.sh` does); verify with a test in `deploy/image/` that streams SSE and a websocket through it (runs in PR CI)
+- [x] 2.1 `deploy/image/tls-front.mjs` on `:8443` piping to the UI on loopback, certificate from the secrets folder (self-signed made on first start, as the collab server's `launch.sh` does); verify with a test in `deploy/image/` that streams SSE and a websocket through it (runs in PR CI) (done 2026-12-03: `tls-front.test.mjs` in the new `image:test` job; on Holly, `holly-20261203e`, a chat streamed through `https://127.0.0.1:8443` over the tunnel. While the development sign-in is on, the front fronts it on loopback only)
 
 ## 3. Finish the Ansible handoff note (needs 7)
 
