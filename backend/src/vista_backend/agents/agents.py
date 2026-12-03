@@ -48,6 +48,7 @@ from pydantic_ai.messages import (
     TextPart,
 )
 from ..db.schemas import LOCAL_USER_ID, UserTable
+from .sandbox_start import enter_dev_server
 from .inference import (
     RejectedInferenceCredential,
     build_model_for,
@@ -1105,7 +1106,13 @@ class ProjectAgent:
 
     async def __aenter__(self):
         await self._setup_volumes()
-        await self.agent.__aenter__()
+        # The dev server first, so a sandbox that cannot start is named as such (design D10).
+        await enter_dev_server(self._dev_mcp_server)
+        try:
+            await self.agent.__aenter__()
+        except BaseException:
+            await self._dev_mcp_server.__aexit__(None, None, None)
+            raise
         return self
 
     async def __aexit__(self, *exc):
@@ -1118,7 +1125,10 @@ class ProjectAgent:
             logging.getLogger(__name__).warning(
                 "PALISADE: provenance.close() failed", exc_info=True
             )
-        await self.agent.__aexit__(*exc)
+        try:
+            await self.agent.__aexit__(*exc)
+        finally:
+            await self._dev_mcp_server.__aexit__(None, None, None)
 
     async def _setup_volumes(self) -> None:
         """

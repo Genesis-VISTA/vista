@@ -37,6 +37,7 @@ from pydantic_ai.exceptions import ModelHTTPError
 from starlette.exceptions import HTTPException
 
 from ..config import AMSC_MAG_BASE_URL, settings
+from .sandbox_start import SandboxUnavailable
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle avoidance
     from ..db.schemas import LocalSettingsPublic
@@ -322,6 +323,7 @@ def describe_run_failure(exc: Exception) -> str:
             MissingInferenceModel,
             RejectedInferenceCredential,
             ServerModelUnavailable,
+            SandboxUnavailable,
         ),
     ):
         ret = exc.detail

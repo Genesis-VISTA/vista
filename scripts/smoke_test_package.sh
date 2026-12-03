@@ -334,6 +334,15 @@ cleanup
 PIDS=()
 trap cleanup INT TERM EXIT
 
+# The launcher starts each service's log afresh, so the supervised run below would
+# overwrite this launch's. Keep them apart: this launch's in first-launch/, the
+# supervised run's where the launcher writes them.
+FIRST_LAUNCH_LOGS="$LOGS/first-launch"
+mkdir -p "$FIRST_LAUNCH_LOGS"
+for f in mcp.log backend.log ui.log; do
+  [[ -e "$LOGS/$f" ]] && mv "$LOGS/$f" "$FIRST_LAUNCH_LOGS/$f"
+done
+
 ports_are_free() {
   "$PACKAGE_PYTHON" - "$MCP_PORT" "$BACKEND_PORT" "$UI_PORT" <<'PYCHECK'
 import socket
@@ -469,7 +478,7 @@ check "the stop leaves no package process" package_processes_are_gone
 
 if (( FAILED )); then
   echo >&2
-  echo "error: smoke test failed; logs are in $LOGS" >&2
+  echo "error: smoke test failed; logs are in $LOGS (the first launch's services in $FIRST_LAUNCH_LOGS)" >&2
   exit 1
 fi
 if [[ "$WITHOUT_SANDBOX" == true ]]; then

@@ -7,7 +7,8 @@
 Test of scripts/dev-gateway.py: starts it in front of a fake UI and checks that
 the tokens it injects pass a copy of the collaboration server's verifier
 (`collaboration_server/.../services/identity.py`, `TokenVerifier.verify`), that
-the sign-in works, and that a response streams through unbuffered.
+the sign-in works, that a response streams through unbuffered, and that with a
+base path `/` redirects to the UI under it.
 
     uv run --script scripts/tests/dev_gateway_test.py
 """
@@ -15,6 +16,7 @@ the sign-in works, and that a response streams through unbuffered.
 from __future__ import annotations
 
 import http.client
+import os
 import socket
 import subprocess
 import sys
@@ -85,22 +87,42 @@ def request(port: int, path: str, headers: dict | None = None, method: str = "GE
     return conn, conn.getresponse()
 
 
+def start_gateway(gw_port: int, ui_port: int, *extra: str) -> subprocess.Popen:
+    gateway = subprocess.Popen(
+        [sys.executable, str(GATEWAY), "--port", str(gw_port), "--upstream", f"http://127.0.0.1:{ui_port}", *extra],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        env={k: v for k, v in os.environ.items() if k != "VISTA_BASE_PATH"},
+    )
+    for _ in range(100):
+        try:
+            socket.create_connection(("127.0.0.1", gw_port), timeout=0.2).close()
+            break
+        except OSError:
+            time.sleep(0.1)
+    return gateway
+
+
+def check_base_path(ui_port: int) -> None:
+    """With a base path, `/` redirects to the UI under it, signed in or not."""
+    gw_port = free_port()
+    gateway = start_gateway(gw_port, ui_port, "--base-path", "/vista/ui/")
+    try:
+        for headers in ({"Accept": "text/html"}, {"Cookie": "vista_dev_user=alice"}):
+            conn, r = request(gw_port, "/", headers)
+            assert r.status == 303 and r.getheader("Location") == "/vista/ui/", (r.status, r.getheader("Location"))
+            conn.close()
+    finally:
+        gateway.terminate()
+        gateway.wait(timeout=10)
+
+
 def main() -> None:
     ui_port, gw_port = free_port(), free_port()
     ui = ThreadingHTTPServer(("127.0.0.1", ui_port), FakeUI)
     threading.Thread(target=ui.serve_forever, daemon=True).start()
-    gateway = subprocess.Popen(
-        [sys.executable, str(GATEWAY), "--port", str(gw_port), "--upstream", f"http://127.0.0.1:{ui_port}"],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    gateway = start_gateway(gw_port, ui_port)
     try:
-        for _ in range(100):
-            try:
-                socket.create_connection(("127.0.0.1", gw_port), timeout=0.2).close()
-                break
-            except OSError:
-                time.sleep(0.1)
         issuer = f"http://127.0.0.1:{gw_port}/realms/dev"
 
         # Not signed in: a browser is sent to the login page, a script gets 401.
@@ -160,6 +182,13 @@ def main() -> None:
         assert first == b"data: one\n\n" and elapsed < 0.7, (first, elapsed)
         assert r.read() == b"data: two\n\n"
         conn.close()
+
+        # No base path: `/` is the UI's, behind the sign-in like any other page.
+        conn, r = request(gw_port, "/", {"Accept": "text/html"})
+        assert r.status == 303 and r.getheader("Location").startswith("/login"), r.status
+        conn.close()
+
+        check_base_path(ui_port)
     finally:
         gateway.terminate()
         gateway.wait(timeout=10)

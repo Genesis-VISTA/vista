@@ -4,10 +4,13 @@ MCP Server to run basic shell and file commands
 
 import argparse
 import asyncio
+import logging
+import os
+import sys
 
 from .config import settings  # import before fastmcp so fastmcp reads our env vars
 
-from typing import Annotated as A, Callable, Awaitable
+from typing import Annotated as A, Callable, Awaitable, NoReturn
 from fastmcp import FastMCP, Context
 from fastmcp.server.lifespan import lifespan
 from mcp.types import ToolAnnotations
@@ -26,6 +29,7 @@ SANDBOX_SPAWN_FUNCS: dict[str, Callable[..., Awaitable[Sandbox]]] = {
         env=env,
         dockerfile=settings.dockerfile,
         image=settings.image,
+        start_timeout=settings.sandbox_start_timeout,
     ),
     "container": lambda volumes=None, env=None: ContainerSandbox.spawn(
         volumes=volumes,
@@ -74,13 +78,35 @@ sandbox: Sandbox
 """ I should be able to use ctx.lifespan_context for this, but it doesn't work when mounted. """
 
 
+SANDBOX_START_FAILED = 3
+"""Exit status when the sandbox could not start; the backend reports the code sandbox as unavailable."""
+
+
+def exit_unstarted(exc: Exception) -> NoReturn:
+    """
+    Log why the sandbox could not start and end the process at once (design D10). The client
+    sees the server close during start, not an `initialize` that never answers. `os._exit`,
+    not `sys.exit`: a runtime stuck in the SDK's own threads must not hold the process open.
+    """
+    logging.error(f"The code sandbox could not start: {exc}")
+    for handler in logging.getLogger().handlers:
+        handler.flush()
+    sys.stderr.flush()
+    os._exit(SANDBOX_START_FAILED)
+
+
 @lifespan
 async def app_lifespan(server):
     global sandbox
     # Create the volume directories first so they don't get created by docker and owned by the container user
     for host_path, container_path, mode in settings.volumes:
         host_path.mkdir(parents=True, exist_ok=True)
-    sandbox = await SANDBOX_SPAWN_FUNCS[settings.sandbox_mode](volumes=settings.volumes)
+    try:
+        sandbox = await SANDBOX_SPAWN_FUNCS[settings.sandbox_mode](
+            volumes=settings.volumes
+        )
+    except Exception as exc:
+        exit_unstarted(exc)
     try:
         yield
     finally:

@@ -31,6 +31,10 @@ class AppSettings(BaseSettings):
     )
     image: str = "vista-sandbox:latest"
 
+    sandbox_start_timeout: float = 25.0
+    """Seconds each of the microsandbox image check and launch may take before the server gives
+    up and exits with the reason (see `microsandbox_sandbox.START_TIMEOUT`)."""
+
     volumes: list[tuple[ResolvedPath, PurePosixPath, Literal["r", "w"]]] = []
     """
     List of volumes to mount into the sandbox as (host_path, sandbox_path, r/w) tuples

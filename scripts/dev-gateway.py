@@ -20,7 +20,8 @@ It does what the gateway and its Keycloak realm do for VISTA:
     unbuffered, so server-sent events work.
 
 Two browsers (or one and a private window) signed in as `alice` and `bob` are
-two researchers. Listens on loopback only.
+two researchers. Listens on loopback only. With a base path (`--base-path`, or
+`VISTA_BASE_PATH` as the server image sets it), `/` redirects to the UI under it.
 
 Not supported: WebSocket upgrades. `next dev` (Next 16) does not start a page
 without its hot-reload socket, so behind this gateway the page renders and then
@@ -33,6 +34,7 @@ import argparse
 import html
 import http.client
 import json
+import os
 import re
 import sys
 import time
@@ -116,7 +118,7 @@ def login_page(next_path: str, error: str = "") -> bytes:
 """.encode()
 
 
-def make_handler(issuer: Issuer, upstream: tuple[str, int]):
+def make_handler(issuer: Issuer, upstream: tuple[str, int], base_path: str = ""):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         server_version = "vista-dev-gateway"
@@ -149,6 +151,10 @@ def make_handler(issuer: Issuer, upstream: tuple[str, int]):
         # -- the gateway's own pages ----------------------------------------
 
         def _own(self, path: str) -> bool:
+            if path == "/" and base_path:
+                # The UI is served under its base path only; `/` would be its 404.
+                self._redirect(f"{base_path}/")
+                return True
             if path == JWKS_PATH:
                 self._send(200, json.dumps(issuer.jwks).encode(), "application/json")
                 return True
@@ -246,11 +252,19 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--port", type=int, default=3100)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--upstream", default="http://localhost:3000", help="the UI to put the sign-in in front of")
+    parser.add_argument(
+        "--base-path",
+        default=os.environ.get("VISTA_BASE_PATH", ""),
+        help="the UI's base path (default: $VISTA_BASE_PATH); `/` redirects to it",
+    )
     args = parser.parse_args(argv)
+    base_path = args.base_path.strip().rstrip("/")
+    if base_path and not base_path.startswith("/"):
+        base_path = f"/{base_path}"
 
     target = urlsplit(args.upstream)
     issuer = Issuer(f"http://127.0.0.1:{args.port}{REALM_PATH}")
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(issuer, (target.hostname or "localhost", target.port or 80)))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(issuer, (target.hostname or "localhost", target.port or 80), base_path))
     server.daemon_threads = True
     print(f"dev gateway: http://127.0.0.1:{args.port}  ->  {args.upstream}", flush=True)
     print(f"issuer:      {issuer.issuer}", flush=True)

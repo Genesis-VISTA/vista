@@ -24,6 +24,26 @@ from .util import check_output, parse_output
 from .container_sandbox import resolve_container_runtime
 
 
+START_TIMEOUT = 25.0
+"""Seconds each of the sandbox's image check and launch may take. Two of them stay under a
+minute, so a sandbox that cannot start fails its turn in that time rather than at the backend's
+MCP timeout (holly-deployment design D10). A build, load or pull is not bounded: a first start
+can legitimately take minutes."""
+
+
+class SandboxStartError(RuntimeError):
+    """The sandbox could not start: its image check or launch did not return in time."""
+
+
+async def _bounded(aw, seconds: float, what: str):
+    """Await `aw`, raising `SandboxStartError` naming `what` if it takes over `seconds`."""
+    try:
+        async with asyncio.timeout(seconds):
+            return await aw
+    except TimeoutError:
+        raise SandboxStartError(f"{what} did not return within {seconds:g} s") from None
+
+
 async def _msb_image_digest(image: str) -> str | None:
     """Config digest of an image in the microsandbox store, or None if it isn't there."""
     try:
@@ -164,7 +184,15 @@ class MicrosandboxSandbox(Sandbox):
         cls,
         dockerfile: Path | str | None = None,
         image: str | None = None,
+        start_timeout: float = START_TIMEOUT,
     ):
+        def digest(image: str):
+            return _bounded(
+                _msb_image_digest(image),
+                start_timeout,
+                f"Checking the sandbox image {image}",
+            )
+
         if dockerfile:
             image = image or "vista-sandbox:latest"
             dockerfile = Path(dockerfile).resolve()
@@ -186,13 +214,13 @@ class MicrosandboxSandbox(Sandbox):
             oci_digest = oci_inspect[0]["Id"].split(":")[
                 -1
             ]  # podman doesn't prefix sha256:
-            if await _msb_image_digest(image) != oci_digest:
+            if await digest(image) != oci_digest:
                 with tempfile.TemporaryDirectory() as tmpdir:
                     archive = str(Path(tmpdir) / "image.tar")
                     await check_output(runtime, "save", "-o", archive, image)
                     await Image.load(archive, tag=image)
         elif image:
-            if await _msb_image_digest(image) is None:
+            if await digest(image) is None:
                 logging.info(f"Pulling sandbox image {image}...")
                 # The SDK only pulls as part of creating a sandbox, and build() must not create one.
                 await check_output(resolve_runtime().msb_path, "pull", image)
@@ -218,6 +246,7 @@ class MicrosandboxSandbox(Sandbox):
         dockerfile: Path | str | None = None,
         cpus: int = 1,
         memory: int = 1024,
+        start_timeout: float = START_TIMEOUT,
     ) -> "MicrosandboxSandbox":
         volumes = list(volumes or [])
 
@@ -226,11 +255,13 @@ class MicrosandboxSandbox(Sandbox):
             for src, dst, mode in volumes
         }
 
-        image = await cls._build(dockerfile=dockerfile, image=image)
+        image = await cls._build(
+            dockerfile=dockerfile, image=image, start_timeout=start_timeout
+        )
 
         name = f"vista-sandbox-{uuid.uuid4().hex[:12]}"
         logging.info(f"Launching microsandbox {name}...")
-        sandbox = await MsbSandbox.create(
+        create = MsbSandbox.create(
             name,
             image=image,
             pull_policy=PullPolicy.NEVER,  # Should have already been built or pulled
@@ -246,6 +277,17 @@ class MicrosandboxSandbox(Sandbox):
             # TODO: Note, there's currently and issue where microsandbox writes /etc/resolv.conf with mode 0700, so if we make the sandbox image non root dns fails
             network=Network.from_profiles(NetworkProfile.PUBLIC),
         )
+        try:
+            sandbox = await _bounded(
+                create, start_timeout, f"Launching the sandbox {name}"
+            )
+        except SandboxStartError:
+            # A launch that timed out may still come up later; don't leave it running.
+            try:
+                await _bounded(MsbSandbox.remove(name), 5, f"Removing {name}")
+            except Exception:
+                logging.exception(f"Could not remove the unstarted sandbox {name}")
+            raise
         return cls(sandbox=sandbox)
 
     async def exec(
