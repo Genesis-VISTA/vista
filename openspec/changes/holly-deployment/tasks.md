@@ -38,7 +38,7 @@ the metrics endpoint (old 6.2); the last two are follow-ups (design, Follow-ups)
 
 ## 6. Upgrade runbook (needs 1)
 
-- [ ] 6.1 Upgrade runbook in `deploy/holly/README.md` (announce, wait for turns, restart, check recovery), including that starting VISTA starts Beam and how to free the GPUs (design D4); verify by rehearsing it once with a watched dry-run job (hands-on)
+- [x] 6.1 Upgrade runbook in `deploy/holly/README.md` (announce, wait for turns, restart, check recovery), including that starting VISTA starts Beam and how to free the GPUs (design D4); verify by rehearsing it once with a watched short real job (hands-on; not a dry-run job, which lives only in the MCP server's memory and is forgotten by the restart) (done 2026-12-03, `53ebefd2`: with Odo job 46448 (sleep 300) watched, the idle check showed 0 turns, 0 commands, 1 watch; snapshot `before-rehearsal`; restart; `Background tasks: 0 interrupted by the last quit, 1 watches resumed.`; the result arrived in alice's conversation by itself)
 
 ## 7. Two-user acceptance (needs multi-user-hosted complete, 1, 2, 4, 5, 6, 8)
 
