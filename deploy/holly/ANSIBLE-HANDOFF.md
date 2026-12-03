@@ -71,9 +71,11 @@ uses it yet.
 - **What:** rootful podman runs `vista.container` in a user namespace of its own,
   `UIDMap=0:9000000:65536` and `GIDMap=0:9000000:65536` (the unit itself, entry 1): host uids
   and gids 9000000-9065535. No file on the host changes. The ask is that Ansible keep that
-  range free: never give it to a user in the `subuid.j2`/`subgid.j2` templates (which start at
-  3000000, one 65536 block a user) or to an account. If Ansible would rather own it, a
-  `containers:9000000:65536` line in both templates lets the unit use `UserNS=auto` instead.
+  range free: never give it to a user in `/etc/subuid` and `/etc/subgid` (open-ansible's
+  `base_podman` role writes both from `base_podman_subid_data`, one 65536 block a user from
+  3000000 on Holly) or to an account. If Ansible would rather own it, a `containers` entry in
+  `base_podman_subid_data` at 9000000 lets the unit use `UserNS=auto` instead. Neither
+  repository mentions the range (checked 2026-12-03).
 - **After a reboot:** `ps -o user= -p "$(pgrep -f vista-backend | head -1)"` shows 9001000, and
   `stat -c %u /scratch/vista/data` too.
 - **Status:** made 2026-12-03 (holly-deployment 1.2). The `vista` account (uid 910) stays the
@@ -84,8 +86,12 @@ uses it yet.
 - **What:** `nvme_pool/scratch/vista`, a child of `nvme_pool/scratch` (`/scratch`), mounted at
   `/scratch/vista` by inheritance, holding what entry 3 lists. Made once with
   `zfs create nvme_pool/scratch/vista` (README step 8); it lives in the pool, so it survives a
-  reboot. The ask is that the boot playbook keep leaving `nvme_pool`'s child datasets alone,
-  as it has `nvme_pool/perf_testing` since 2026-10-16, and never recreate or destroy this one.
+  reboot. Holly's boot run (`ansible_node_run.sh`, playbook `h100.yml` in
+  techint/ansible-inventory) only installs ZFS in its `apps_zfs` role, imports the pool
+  (`zpool import -aN`) and starts `zfs-mount.service`, which mounts this dataset after
+  `/scratch`; no role creates, changes or destroys a dataset (checked 2026-12-03). The ask is
+  that it stay that way for `nvme_pool`'s children, as it has for `nvme_pool/perf_testing`
+  since 2026-10-16.
 - **After a reboot:** `zfs list nvme_pool/scratch/vista` shows it mounted at `/scratch/vista`.
 - **Status:** made 2026-12-03 (holly-deployment 4.1).
 
