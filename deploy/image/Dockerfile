@@ -92,6 +92,13 @@ ENV MSB_HOME=/data/msb
 # which counts threads, filled at the third or fourth: the next sandbox start then
 # hung. Capped, a conversation costs ~40. The backend passes it to the dev server.
 ENV TOKIO_WORKER_THREADS=4
+# Every environment here is complete when the image is built, and nothing at
+# runtime should sync one. `uv run` does by default when a project's files look
+# newer than its install, as they did after `podman load` on Holly (2026-12-03):
+# each conversation's dev MCP server, started with `uv run`, then tried to rebuild
+# itself from PyPI with no proxy, and no sandbox started. The backend passes this
+# to the dev server too.
+ENV UV_NO_SYNC=1
 
 # The release this image is (build-image.sh's tag and commit), which the
 # backend's version route reports.

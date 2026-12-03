@@ -438,7 +438,7 @@ SANDBOX_ENV_ALLOWLIST = frozenset(
         "XDG_RUNTIME_DIR", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME",
         "DOCKER_HOST", "CONTAINER_HOST", "PODMAN_HOST", "SYSTEMROOT", "COMSPEC",
         "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
-        "UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR",
+        "UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR", "UV_NO_SYNC",
         "TOKIO_WORKER_THREADS",
     }
 )  # fmt: skip
@@ -446,7 +446,8 @@ SANDBOX_ENV_ALLOWLIST = frozenset(
 What the dev MCP server (and the container runtime it starts) genuinely needs.
 `TOKIO_WORKER_THREADS` sizes microsandbox's runtimes, one worker per core otherwise:
 on a many-core host each conversation then costs hundreds of threads (see the
-server image's Dockerfile).
+server image's Dockerfile). `UV_NO_SYNC` keeps `uv run dev-mcp-server` from
+re-syncing an environment the image built, which it cannot do offline.
 """
 
 

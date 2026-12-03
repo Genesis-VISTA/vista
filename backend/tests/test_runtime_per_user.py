@@ -29,6 +29,11 @@ def test_sandbox_env_keeps_the_microsandbox_store():
     assert env == {"PATH": "/bin", "MSB_HOME": "/data/msb"}
 
 
+def test_sandbox_env_keeps_the_image_no_sync():
+    env = sandbox_env({"PATH": "/bin", "UV_NO_SYNC": "1"})
+    assert env == {"PATH": "/bin", "UV_NO_SYNC": "1"}
+
+
 def test_sandbox_env_keeps_the_runtime_thread_cap():
     # microsandbox's tokio runtimes start a worker per core unless capped: on
     # Holly's 224 cores a conversation cost ~450 threads, the container's 2048
