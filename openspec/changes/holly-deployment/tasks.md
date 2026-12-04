@@ -33,7 +33,7 @@ the metrics endpoint (old 6.2); the last two are follow-ups (design, Follow-ups)
 
 ## 5. Obsidian route — EXTERNAL: Jesse's APISIX image repo, Obsidian Keycloak admins (Sam sends it)
 
-- [ ] 5.1 Request the route at `/vista/ui` (O1, settled with Jesse on 2026-11-24) per design D6 with the Keycloak redirect URI, batched with `proxy_ssl_verify on` for both Holly upstreams; verify by Jesse's acknowledgement recorded on the dashboard
+- [ ] 5.1 Request the route at `/vista/ui` (O1, settled with Jesse on 2026-11-24) per design D6 with the Keycloak redirect URI, batched with `proxy_ssl_verify on` for both Holly upstreams; verify by Jesse's acknowledgement recorded on the dashboard (2026-12-04: both routes now reach Holly's `:8081`, with `/vista` taken off the path, so `:8081` is a shared nginx front, README step 9, design D1 amended)
 - [ ] 5.2 Route live; verify by signing in at the Obsidian address and seeing an empty project list (hands-on)
 
 ## 6. Upgrade runbook (needs 1)

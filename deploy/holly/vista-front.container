@@ -1,0 +1,36 @@
+# The shared front on Holly's :8081: nginx, in front of the collaboration server
+# (/api, on 127.0.0.1:8082) and VISTA (/ui, its TLS front on 127.0.0.1:8443), the
+# one port Obsidian's gateway reaches for both routes. A Quadlet file (podman >= 4.4)
+# installed in /etc/containers/systemd/, it becomes vista-front.service under rootful
+# podman. deploy/holly/README.md ("The shared front") installs it; ANSIBLE-HANDOFF.md
+# lists it.
+[Unit]
+Description=VISTA's shared front on :8081 (nginx)
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/scratch/vista
+
+[Container]
+# Pulled by hand (README): the unit starts without OLCF's proxy, so it never pulls.
+Image=docker.io/library/nginx:1.28.0-alpine
+Pull=never
+ContainerName=vista-front
+# Host networking: listens on :8081 and reaches both upstreams on loopback.
+Network=host
+# Its own user namespace, as vista.container has, in the next range up: nothing in
+# it is root on Holly, nor any real account, nor any of VISTA's users.
+UIDMap=0:9065536:65536
+GIDMap=0:9065536:65536
+Volume=/scratch/vista/front/nginx.conf:/etc/nginx/nginx.conf:ro
+# :U gives the copied certificate to the container's root (host uid 9065536).
+Volume=/scratch/vista/secrets/front-tls:/tls:U
+NoNewPrivileges=true
+
+[Service]
+# `sudo systemctl reload vista-front` rereads nginx.conf without dropping connections.
+ExecReload=/usr/bin/podman exec vista-front nginx -s reload
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

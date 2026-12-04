@@ -42,8 +42,12 @@ sudo systemctl daemon-reload && sudo systemctl enable --now vista-collab
 # view logs during boot
 sudo journalctl -u vista-collab -n 50 -f
 # verify
-no_proxy='localhost,127.0.0.1,0.0.0.0' curl  -k https://127.0.0.1:8081/version
+no_proxy='localhost,127.0.0.1,0.0.0.0' curl  -k https://127.0.0.1:8082/version
 ```
+
+The server listens on loopback (`127.0.0.1:8082`). Obsidian's gateway reaches it through the
+shared front on `:8081`, nginx in front of it and the hosted VISTA
+([`deploy/holly/README.md`](../../../deploy/holly/README.md), "9. The shared front on :8081").
 
 This release changes the database's tables and has no migration: before updating to it, stop
 the service and delete the database (`collaboration.db` in `VISTA_COLLAB_DATA_DIR`).

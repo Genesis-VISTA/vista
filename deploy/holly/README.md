@@ -4,11 +4,15 @@ The hosted VISTA ([docs/hosted.md](../../docs/hosted.md)) on Holly: one containe
 several researchers, who sign in through Obsidian's gateway. Until Obsidian's route is live it
 is tried through an SSH tunnel with the development sign-in (below).
 
-Two system services:
+Three system services:
 
 - `vista.service`, from the Quadlet file `vista.container`: the `vista-server` image with
-  host networking. The MCP server (`:8000`), backend (`:8001`) and UI (`:3001`, `PORT` in
-  `vista.env`; Grafana has `:3000`) listen on loopback only. Enabled at boot.
+  host networking. The MCP server (`:8000`), backend (`:8001`), UI (`:3001`, `PORT` in
+  `vista.env`; Grafana has `:3000`) and TLS front (`:8443`) listen on loopback only. Enabled
+  at boot.
+- `vista-front.service`, from `vista-front.container`: nginx on `:8081`, the one port
+  Obsidian's gateway reaches, in front of the collaboration server (`/api/`, on
+  `127.0.0.1:8082`) and VISTA (`/ui`) (step 9).
 - `vllm-beam.service`: Beam on `127.0.0.1:8100`, all 8 GPUs, the server model. VISTA wants it:
   starting VISTA starts Beam, and stopping Beam leaves VISTA serving, with the server model
   shown as unavailable.
@@ -23,6 +27,8 @@ step 8), snapshotted nightly:
 | `/scratch/vista/secrets/vista.secrets` | encryption key and MCP secret, from `vista.secrets.example` | root, 0600 |
 | `/scratch/vista/secrets/slack` | Slack's two token files (`/secrets` in the container) | the container's user, 0700 |
 | `/scratch/vista/secrets/tls` | the TLS front's `cert.pem` and `key.pem` (`/tls`), self-signed on first start | the container's user, 0700 |
+| `/scratch/vista/front/nginx.conf` | the shared front's config, from `vista-front.nginx.conf` | root, 0644 |
+| `/scratch/vista/secrets/front-tls` | the shared front's `server.crt` and `server.key`, copied from the collaboration server's | the front's root, host uid 9065536, 0700 |
 
 Holly's root is tmpfs, so every change outside `/scratch` and `/proj` is gone after a reboot
 until Ansible owns it: each one is listed in [ANSIBLE-HANDOFF.md](ANSIBLE-HANDOFF.md), and
@@ -168,13 +174,13 @@ sign-in while it is on): add `-L 8443:127.0.0.1:8443` to the tunnel, open
 https://127.0.0.1:8443/vista/ui, accept the self-signed certificate, and run a chat; its reply
 streams in as it is written. The front logs to the unit's journal, each line starting `[tls]`
 (`sudo journalctl -u vista | grep '\[tls\]'`).
-While the development sign-in is on, the front listens on loopback only, since the sign-in hands
-anyone a token. Once it is off, `:8443` listens on every address, with no firewall (design D1):
-anyone reaching it still needs an Obsidian token the backend verifies.
+The front listens on loopback only (`VISTA_TLS_HOST=127.0.0.1` in `vista.env`, and always while
+the development sign-in is on, since that hands anyone a token): Obsidian reaches it through the
+shared front on `:8081` (step 9).
 
 Off, for Obsidian: remove the `VISTA_DEV_GATEWAY` line, set `VISTA_BACKEND_SIGN_OUT_URL` to the
 gateway's logout, `sudo systemctl restart vista`, and check that
-`ss -ltn | grep ':3100 '` prints nothing.
+`ss -ltn | grep ':3100 '` prints nothing. Only then open `/ui` in the shared front (step 9).
 
 ## Upgrade
 
@@ -291,6 +297,44 @@ which prompts for it). To check the copy matches without showing either, compare
 with the same prefix of the key on Holly (`sudo grep '^VISTA_BACKEND_ENCRYPTION_KEY=' … | cut -d= -f2- | tr -d '\n' | sha256sum`).
 A lost Holly copy is restored from it into `vista.secrets`.
 
+## 9. The shared front on :8081
+
+Obsidian's gateway sends both routes to one port on Holly, `:8081`, and takes `/vista` off the
+path: `https://obsidian.ccs.ornl.gov/vista/api/x` arrives as `/api/x`, and `.../vista/ui...` as
+`/ui...` (design D1, amended 2026-12-04). nginx on `:8081` (`vista-front.container`, config
+`vista-front.nginx.conf`) sends `/api/` to the collaboration server on `127.0.0.1:8082` with
+`/api` taken off, and `/ui` to VISTA's TLS front on `127.0.0.1:8443` with `/vista` put back,
+streaming both ways. Until the development sign-in is off, `/ui` answers 503.
+
+```bash
+sudo https_proxy=http://proxy.ccs.ornl.gov:3128 podman pull docker.io/library/nginx:1.28.0-alpine
+sudo install -d -m 0755 /scratch/vista/front
+sudo install -m 0644 deploy/holly/vista-front.nginx.conf /scratch/vista/front/nginx.conf
+sudo install -d -m 0700 /scratch/vista/secrets/front-tls
+sudo cp /sw/holly/apps/vista/var/tls/server.crt /sw/holly/apps/vista/var/tls/server.key /scratch/vista/secrets/front-tls/
+```
+
+Move the collaboration server off `:8081`: in `/sw/holly/apps/vista/etc/env` set
+`VISTA_COLLAB_HOST=127.0.0.1` and `VISTA_COLLAB_PORT=8082` (as its `env.example` now has), then
+
+```bash
+sudo systemctl restart vista-collab
+sudo install -m 0644 deploy/holly/vista-front.container /etc/containers/systemd/
+sudo systemctl daemon-reload && sudo systemctl start vista-front
+```
+
+Check: `curl -sk --noproxy '*' https://127.0.0.1:8081/api/version` answers the collaboration
+server's version, `.../ui` answers 503, and `ss -ltn | grep -E ':(8081|8082|8443) '` shows
+`:8081` on every address and the other two on `127.0.0.1`. Then, signed in, the collaboration
+server's sign-in page at `https://obsidian.ccs.ornl.gov/vista/api/sign-in` shows a token. nginx
+logs each request to the unit's journal (`sudo journalctl -u vista-front`).
+
+**Open `/ui`** once the development sign-in is off (step 7, "Off"): in
+`/scratch/vista/front/nginx.conf`, replace the `return 503` line with the two commented lines
+under it, then `sudo systemctl reload vista-front` (no connection is dropped). Check:
+`curl -sk --noproxy '*' -o /dev/null -w '%{http_code}\n' https://127.0.0.1:8081/ui/` is not 503,
+then sign in at `https://obsidian.ccs.ornl.gov/vista/ui`.
+
 ## After a reboot
 
 Until Ansible owns them, the units and (unless root's image store was moved to `/scratch`) the
@@ -298,11 +342,12 @@ image are gone; `/scratch/vista`, its dataset and its snapshots are not.
 
 ```bash
 sudo install -m 0644 deploy/holly/vllm-beam.service /etc/systemd/system/
-sudo install -m 0644 deploy/holly/vista.container /etc/containers/systemd/
+sudo install -m 0644 deploy/holly/vista.container deploy/holly/vista-front.container /etc/containers/systemd/
+sudo https_proxy=http://proxy.ccs.ornl.gov:3128 podman pull docker.io/library/nginx:1.28.0-alpine   # if root's store was emptied
 sudo install -m 0644 deploy/holly/vista-snapshot.service deploy/holly/vista-snapshot.timer /etc/systemd/system/
 podman save vista-server:<tag> | sudo podman load        # if root's store was emptied
 sudo podman tag localhost/vista-server:<tag> localhost/vista-server:latest
-sudo systemctl daemon-reload && sudo systemctl start vista && sudo systemctl enable --now vista-snapshot.timer
+sudo systemctl daemon-reload && sudo systemctl start vista vista-front && sudo systemctl enable --now vista-snapshot.timer
 ```
 
 Check the snapshots are still being taken, since a timer left out stops them silently:
@@ -316,5 +361,5 @@ Check the snapshots are still being taken, since a timer left out stops them sil
 
 ## Not here yet
 
-The Obsidian route: holly-deployment group 5. An off-host copy
-of the data is a follow-up (design D7).
+VISTA behind the Obsidian route: the route reaches `:8081` (step 9), and `/ui` opens with
+holly-deployment 7.0. An off-host copy of the data is a follow-up (design D7).

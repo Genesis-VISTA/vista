@@ -106,6 +106,23 @@ uses it yet.
   newest `auto-*` snapshot is under a day old.
 - **Status:** installed 2026-12-03 (holly-deployment 4.1).
 
+## 9. The shared front on :8081
+
+- **What:** nginx in a container, the one port Obsidian's gateway reaches for both VISTA
+  routes: `/api/` to the collaboration server on `127.0.0.1:8082`, `/ui` to VISTA's TLS front
+  on `127.0.0.1:8443` (design D1, amended 2026-12-04).
+- **File:** `deploy/holly/vista-front.container` → `/etc/containers/systemd/vista-front.container`
+  (root, 0644), then `systemctl daemon-reload`; Quadlet's generator reads its `[Install]`, as for
+  entry 1. Its image, `docker.io/library/nginx:1.28.0-alpine`, is pulled through OLCF's proxy
+  into root's store (entry 5): the unit never pulls (`Pull=never`). Its config
+  (`/scratch/vista/front/nginx.conf`) and certificate (`/scratch/vista/secrets/front-tls`) are
+  on `/scratch` and survive a reboot. Runs in its own uid range, `9065536` up, next to entry 6's.
+- **After a reboot:** `systemctl is-active vista-front` is `active`, and
+  `curl -sk --noproxy '*' https://127.0.0.1:8081/api/version` answers.
+- **Needs:** entries 3 and 5, and the collaboration server on `127.0.0.1:8082`.
+- **Status:** installed 2026-12-04, when Obsidian's routes began arriving on `:8081` with
+  `/vista` taken off.
+
 Still to come when the note is finished (group 3): `nvidia-fabricmanager` and the collaboration
 server's unit. There is no firewall rule (design D1) and no metrics scrape (dropped, a
 follow-up).

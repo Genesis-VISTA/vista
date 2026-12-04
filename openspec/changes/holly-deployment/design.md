@@ -44,6 +44,16 @@ nftables table admitting only Obsidian's gateway to `:8443` (and `:8081`), rejec
 or nginx in the image (another component to patch); a private podman network (Beam on host
 loopback is then unreachable without more plumbing).
 
+*Amended 2026-12-04:* Obsidian's gateway reaches one port on Holly, `:8081`, for both routes,
+and takes `/vista` off the path (`/vista/api/x` arrives as `/api/x`, `/vista/ui` as `/ui`). So
+`:8081` is now a shared front, nginx in a container of its own (`deploy/holly/vista-front.container`):
+`/api/` to the collaboration server, moved to `127.0.0.1:8082`, and `/ui` to the TLS front,
+which now listens on loopback only (`VISTA_TLS_HOST=127.0.0.1`). The TLS front stays, so a
+tunnel to `:8443` still works without nginx. nginx in its own container rather than in VISTA's
+image, so either restarts alone, and rather than VISTA's TLS front routing `/api` too, which
+would take the collaboration server down with every VISTA upgrade. Still no firewall: `:8081`
+was already open, and each server behind it verifies the token as before.
+
 ### D2. By hand now, Ansible as a follow-up
 
 This change installs on Holly by hand with sudo, from `deploy/holly/README.md`: units copied
