@@ -219,6 +219,9 @@ not lose work"). What a restart does to work in progress:
    sudo systemctl restart vista
    ```
 
+   If it changed `vista-front.nginx.conf`, install and reload that too (step 9, "The config is
+   the repo's"); nginx reloads without a restart.
+
 6. **Check recovery**: `curl -s --noproxy '*' http://127.0.0.1:8001/version` names `<new-tag>`;
    `sudo podman exec vista grep 'Background tasks:' /app/logs/backend.log` says how many
    commands were interrupted and watches resumed; a chat runs, and a watched job's conversation
@@ -304,7 +307,8 @@ path: `https://obsidian.ccs.ornl.gov/vista/api/x` arrives as `/api/x`, and `.../
 `/ui...` (design D1, amended 2026-12-04). nginx on `:8081` (`vista-front.container`, config
 `vista-front.nginx.conf`) sends `/api/` to the collaboration server on `127.0.0.1:8082` with
 `/api` taken off, and `/ui` to VISTA's TLS front on `127.0.0.1:8443` with `/vista` put back,
-streaming both ways. Until the development sign-in is off, `/ui` answers 503.
+streaming both ways. The config opens `/ui`, so turn the development sign-in off first (step 7,
+"Off"): with it on, `:8443` fronts the name picker, which signs anyone in as any name.
 
 ```bash
 sudo https_proxy=http://proxy.ccs.ornl.gov:3128 podman pull docker.io/library/nginx:1.28.0-alpine
@@ -328,16 +332,23 @@ sudo systemctl daemon-reload && sudo systemctl start vista-front
 ```
 
 Check: `curl -sk --noproxy '*' https://127.0.0.1:8081/api/version` answers the collaboration
-server's version, `.../ui` answers 503, and `ss -ltn | grep -E ':(8081|8082|8443) '` shows
-`:8081` on every address and the other two on `127.0.0.1`. Then, signed in, the collaboration
-server's sign-in page at `https://obsidian.ccs.ornl.gov/vista/api/sign-in` shows a token. nginx
-logs each request to the unit's journal (`sudo journalctl -u vista-front`).
+server's version, `.../ui/` answers 308 (the UI dropping the trailing slash), and
+`ss -ltn | grep -E ':(8081|8082|8443) '` shows `:8081` on every address and the other two on
+`127.0.0.1`. Then, signed in, `https://obsidian.ccs.ornl.gov/vista/api/sign-in` shows a token
+and `https://obsidian.ccs.ornl.gov/vista/ui` opens VISTA. nginx logs each request to the unit's
+journal (`sudo journalctl -u vista-front`); it logs a request when it ends, so a slow one shows
+at its end.
 
-**Open `/ui`** once the development sign-in is off (step 7, "Off"): in
-`/scratch/vista/front/nginx.conf`, replace the `return 503` line with the two commented lines
-under it, then `sudo systemctl reload vista-front` (no connection is dropped). Check:
-`curl -sk --noproxy '*' -o /dev/null -w '%{http_code}\n' https://127.0.0.1:8081/ui/` is not 503,
-then sign in at `https://obsidian.ccs.ornl.gov/vista/ui`.
+**The config is the repo's.** Change `deploy/holly/vista-front.nginx.conf` and install it, never
+the copy on Holly alone, which the next install would overwrite:
+
+```bash
+sudo install -m 0644 deploy/holly/vista-front.nginx.conf /scratch/vista/front/nginx.conf
+sudo podman exec vista-front nginx -t && sudo systemctl reload vista-front   # no connection dropped
+```
+
+`sudo diff deploy/holly/vista-front.nginx.conf /scratch/vista/front/nginx.conf` prints nothing
+while the two match.
 
 ## After a reboot
 
