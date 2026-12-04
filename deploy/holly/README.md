@@ -311,8 +311,12 @@ sudo https_proxy=http://proxy.ccs.ornl.gov:3128 podman pull docker.io/library/ng
 sudo install -d -m 0755 /scratch/vista/front
 sudo install -m 0644 deploy/holly/vista-front.nginx.conf /scratch/vista/front/nginx.conf
 sudo install -d -m 0700 /scratch/vista/secrets/front-tls
-sudo cp /sw/holly/apps/vista/var/tls/server.crt /sw/holly/apps/vista/var/tls/server.key /scratch/vista/secrets/front-tls/
+for f in server.crt server.key; do cat /sw/holly/apps/vista/var/tls/$f | sudo tee /scratch/vista/secrets/front-tls/$f >/dev/null; done
 ```
+
+`/sw` is NFS and squashes root, so root cannot read the collaboration server's certificate:
+`cat` reads it as you (in the `vista` group) and `tee` writes it as root, 0600 in the 0700
+folder.
 
 Move the collaboration server off `:8081`: in `/sw/holly/apps/vista/etc/env` set
 `VISTA_COLLAB_HOST=127.0.0.1` and `VISTA_COLLAB_PORT=8082` (as its `env.example` now has), then
