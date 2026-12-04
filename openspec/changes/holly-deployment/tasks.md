@@ -33,8 +33,8 @@ the metrics endpoint (old 6.2); the last two are follow-ups (design, Follow-ups)
 
 ## 5. Obsidian route — EXTERNAL: Jesse's APISIX image repo, Obsidian Keycloak admins (Sam sends it)
 
-- [ ] 5.1 Request the route at `/vista/ui` (O1, settled with Jesse on 2026-11-24) per design D6 with the Keycloak redirect URI, batched with `proxy_ssl_verify on` for both Holly upstreams; verify by Jesse's acknowledgement recorded on the dashboard (2026-12-04: both routes now reach Holly's `:8081`, with `/vista` taken off the path, so `:8081` is a shared nginx front, README step 9, design D1 amended)
-- [ ] 5.2 Route live; verify by signing in at the Obsidian address and seeing an empty project list (hands-on)
+- [x] 5.1 Request the route at `/vista/ui` (O1, settled with Jesse on 2026-11-24) per design D6 with the Keycloak redirect URI, batched with `proxy_ssl_verify on` for both Holly upstreams; verify by Jesse's acknowledgement recorded on the dashboard (2026-12-04: both routes now reach Holly's `:8081`, with `/vista` taken off the path, so `:8081` is a shared nginx front, README step 9, design D1 amended; done 2026-12-04: Jesse opened it, logout at `https://obsidian.ccs.ornl.gov/logout`; `proxy_ssl_verify on` was left out of the request, a follow-up once Holly's certificates name its address)
+- [x] 5.2 Route live; verify by signing in at the Obsidian address and seeing an empty project list (hands-on) (done 2026-12-04: Sam signed in at `https://obsidian.ccs.ornl.gov/vista/ui` and saw his projects; a skill published to the collaboration server once Obsidian was in `no_proxy`)
 
 ## 6. Upgrade runbook (needs 1)
 
@@ -42,7 +42,7 @@ the metrics endpoint (old 6.2); the last two are follow-ups (design, Follow-ups)
 
 ## 7. Two-user acceptance (needs multi-user-hosted complete, 1, 2, 4, 5, 6, 8)
 
-- [ ] 7.0 Switch from the dev sign-in to Obsidian (issuer, sign-out address, stop the dev gateway) from the README; verify `/version` reports no dev issuer and `:3100` is closed on Holly, a hard check since there is no firewall (design D1) (hands-on, before 7.1)
+- [x] 7.0 Switch from the dev sign-in to Obsidian (issuer, sign-out address, stop the dev gateway) from the README; verify `/version` reports no dev issuer and `:3100` is closed on Holly, a hard check since there is no firewall (design D1) (hands-on, before 7.1) (done 2026-12-04: `VISTA_DEV_GATEWAY` removed, `VISTA_BACKEND_SIGN_OUT_URL` set; `/version` reports `deployment: hosted` and the sign-out URL, no dev issuer; `ss` shows nothing on `:3100`; the TLS front on `127.0.0.1:8443` in front of the UI, nginx's `/ui` opened after)
 - [ ] 7.1 Two researchers sign in through Obsidian; check isolation, an Odo job with a watch, collaboration publish, concurrent conversations with sandboxes, Beam stopped and started; verify with a written checklist ticked by Sam (hands-on, not in PR CI; hosted Slack is out, proposal Non-goals)
 
 ## 8. Fixes found on Holly (needs 1)
