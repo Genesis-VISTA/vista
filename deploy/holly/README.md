@@ -220,8 +220,8 @@ not lose work"). What a restart does to work in progress:
    sudo systemctl restart vista
    ```
 
-   If it changed `vista-front.nginx.conf`, install and reload that too (step 9, "The config is
-   the repo's"); nginx reloads without a restart.
+   If it changed `vista-front.nginx.conf`, copy it in and reload that too (step 9, "The config
+   is the repo's"); nginx reloads without a restart.
 
 6. **Check recovery**: `curl -s --noproxy '*' http://127.0.0.1:8001/version` names `<new-tag>`;
    `sudo podman exec vista grep 'Background tasks:' /app/logs/backend.log` says how many
@@ -353,12 +353,18 @@ lines), add an `allow` line, and install the config as below.
 the copy on Holly alone, which the next install would overwrite:
 
 ```bash
-sudo install -m 0644 deploy/holly/vista-front.nginx.conf /scratch/vista/front/nginx.conf
-sudo podman exec vista-front nginx -t && sudo systemctl reload vista-front   # no connection dropped
+sudo cp deploy/holly/vista-front.nginx.conf /scratch/vista/front/nginx.conf
+sudo podman exec vista-front sh -c 'grep -c "^ *allow" /etc/nginx/nginx.conf && nginx -t' && sudo systemctl reload vista-front   # no connection dropped
 ```
 
-`sudo diff deploy/holly/vista-front.nginx.conf /scratch/vista/front/nginx.conf` prints nothing
-while the two match.
+`cp`, not `install`: the container mounts this one file, and `install` puts a new file in its
+place, which a running container never sees, so `nginx -t` and the reload pass on the old
+config (2026-12-15: found only because `:8081` still answered `200` from Holly's own address).
+`cp` rewrites the same file. The `grep` prints the new config's `allow` lines as the container
+reads them, so a stale copy shows before the reload. If it was installed with `install` anyway,
+`sudo systemctl restart vista-front` mounts the new file, dropping open connections for a few
+seconds. `sudo diff deploy/holly/vista-front.nginx.conf /scratch/vista/front/nginx.conf` prints
+nothing while the two match.
 
 ## After a reboot
 
