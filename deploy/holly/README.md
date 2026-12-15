@@ -56,7 +56,8 @@ What it showed on 2026-11-30:
 - `vista` is uid 910, with no linger.
 - **No host firewall**: no nftables rules, iptables accepting everything. Anything listening on
   `0.0.0.0` is reachable from the facility network, which is why every VISTA port binds
-  loopback (the step-2 pilot's UI on `0.0.0.0:3001` predates that).
+  loopback (the step-2 pilot's UI on `0.0.0.0:3001` predates that). The one port beyond
+  loopback, nginx's `:8081` (step 9), admits only Obsidian's gateway.
 - No snapshot or backup timers, no `sqlite3` on the host, no Prometheus unit; Grafana is a
   process on `127.0.0.1:3000`.
 
@@ -338,6 +339,15 @@ server's version, `.../ui/` answers 308 (the UI dropping the trailing slash), an
 and `https://obsidian.ccs.ornl.gov/vista/ui` opens VISTA. nginx logs each request to the unit's
 journal (`sudo journalctl -u vista-front`); it logs a request when it ends, so a slow one shows
 at its end.
+
+**Only the gateway gets in.** The config's `allow` lines admit Obsidian's gateway
+(`128.219.132.70` and `.71`, as Holly saw them on 2026-12-15) and Holly itself; anyone else
+gets `403` before either server sees the request. Check from a laptop on the ORNL network:
+`curl -sk -o /dev/null -w '%{http_code}\n' https://holly.ccs.ornl.gov:8081/api/version` prints
+`403`, while the Obsidian address still opens VISTA. If VISTA through Obsidian starts answering
+`403`, the gateway has a new address: find it with
+`ss -tn '( sport = :8081 )'` while signed in (or the first field of `sudo journalctl -u vista-front`
+lines), add an `allow` line, and install the config as below.
 
 **The config is the repo's.** Change `deploy/holly/vista-front.nginx.conf` and install it, never
 the copy on Holly alone, which the next install would overwrite:

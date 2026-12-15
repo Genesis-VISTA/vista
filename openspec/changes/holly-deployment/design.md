@@ -54,6 +54,16 @@ image, so either restarts alone, and rather than VISTA's TLS front routing `/api
 would take the collaboration server down with every VISTA upgrade. Still no firewall: `:8081`
 was already open, and each server behind it verifies the token as before.
 
+*Amended 2026-12-15:* `:8081` admits only Obsidian's gateway, by `allow` lines in
+`vista-front.nginx.conf` (`128.219.132.70` and `.71`, seen on `:8081` on 2026-12-15, and
+`127.0.0.1`), everyone else answered `403`. The objection above was to a host change for Ansible
+to carry; this is not one: the config is the repo's, on `/scratch`, and reloads without dropping
+a connection. Once nginx fronts both routes, what the gateway skips matters more: the UI's
+pages, both `/version` routes and the collaboration server's API docs need no token, and nginx
+would forward `/ui` to the development sign-in if it were ever turned on. The cost: a new
+gateway address is refused until it is listed (README step 9 says how to find it). Still no
+host firewall.
+
 ### D2. By hand now, Ansible as a follow-up
 
 This change installs on Holly by hand with sudo, from `deploy/holly/README.md`: units copied

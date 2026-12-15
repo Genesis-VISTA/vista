@@ -22,6 +22,11 @@ signing in. The development sign-in SHALL NOT run in production.
 - **WHEN** a machine other than Obsidian's gateway calls VISTA's API on its TLS port without a valid Obsidian access token
 - **THEN** the request is refused and no researcher's data is returned
 
+#### Scenario: From the facility network, around the gateway
+
+- **WHEN** a machine other than Obsidian's gateway or Holly itself connects to the port Obsidian's gateway reaches
+- **THEN** the request is refused before it reaches VISTA or the collaboration server, whether or not it carries a token
+
 #### Scenario: Before the route is live
 
 - **GIVEN** the Obsidian route is not live yet
