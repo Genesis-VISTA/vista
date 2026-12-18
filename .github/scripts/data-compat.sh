@@ -43,6 +43,7 @@ die() { echo "error: $*" >&2; exit 1; }
 repo="${REPO:-${GITHUB_REPOSITORY:-}}"
 [[ -n "${RELEASE_TAGS+x}" || -n "$repo" ]] || die "set REPO (or GITHUB_REPOSITORY), or RELEASE_TAGS"
 mkdir -p "$out"
+out="$(cd "$out" && pwd)"  # absolute: build_db runs from another folder
 
 work="$(mktemp -d)"
 worktrees=()
