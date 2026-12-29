@@ -1,0 +1,23 @@
+# Inkling 2 Mini on vLLM, the hosted VISTA's server model (vista.container wants it).
+# Serves the OpenAI API as model "inkling-mini" on 127.0.0.1:8100, on GPU 0 alone.
+# The command and its environment are in vllm-inkling.sh, which sources env.sh.
+# No [Install] section of its own: it starts when VISTA starts (Wants=), or by
+# hand. Stopping it leaves VISTA serving without its server model.
+[Unit]
+Description=vLLM serving Inkling 2 Mini as "inkling-mini" on 127.0.0.1:8100
+After=network-online.target remote-fs.target
+Wants=network-online.target
+RequiresMountsFor=/scratch/baumannsk
+# Beam uses the same port and all 8 GPUs: starting either one stops the other.
+Conflicts=vllm-beam.service
+
+[Service]
+Type=exec
+User=baumannsk
+WorkingDirectory=/scratch/baumannsk
+ExecStart=/bin/bash /scratch/baumannsk/vista/deploy/holly/vllm-inkling.sh
+Restart=on-failure
+RestartSec=30
+# SIGTERM to vLLM's main process first, so it shuts its engine down itself.
+KillMode=mixed
+TimeoutStopSec=120

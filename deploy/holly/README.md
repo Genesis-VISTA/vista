@@ -13,9 +13,10 @@ Three system services:
 - `vista-front.service`, from `vista-front.container`: nginx on `:8081`, the one port
   Obsidian's gateway reaches, in front of the collaboration server (`/api/`, on
   `127.0.0.1:8082`) and VISTA (`/ui`) (step 9).
-- `vllm-beam.service`: Beam on `127.0.0.1:8100`, all 8 GPUs, the server model. VISTA wants it:
-  starting VISTA starts Beam, and stopping Beam leaves VISTA serving, with the server model
-  shown as unavailable.
+- `vllm-inkling.service`: Inkling 2 Mini on `127.0.0.1:8100`, GPU 0 alone, the server model.
+  VISTA wants it: starting VISTA starts it, and stopping it leaves VISTA serving, with the
+  server model shown as unavailable. `vllm-beam.service` (Beam, all 8 GPUs, the same port) is
+  the model it replaced; see "The server model and the GPUs".
 
 Everything is under `/scratch/vista`, the service's own ZFS dataset (`nvme_pool/scratch/vista`,
 step 8), snapshotted nightly:
@@ -39,7 +40,7 @@ until Ansible owns it: each one is listed in [ANSIBLE-HANDOFF.md](ANSIBLE-HANDOF
 What the later steps depend on. Nothing here changes anything.
 
 ```bash
-systemctl status vllm-beam vista --no-pager | head -20     # the step-2 pilot, if running
+systemctl status vllm-inkling vista --no-pager | head -20     # the step-2 pilot, if running
 nvidia-smi --query-gpu=index,memory.used --format=csv,noheader | paste -sd' '
 ss -ltn | grep -E ':(3000|3001|3100|8000|8001|8081|8100|8443) '
 id vista; loginctl show-user vista -p Linger
@@ -83,8 +84,8 @@ sudo chmod 0600 /scratch/vista/secrets/vista.secrets
 
 ## 4. Build the image
 
-From a checkout at `/scratch/baumannsk/vista` (`vllm-beam.service` runs
-`deploy/holly/vllm-beam.sh` from there). The image bakes in the olcf-docs corpus from
+From a checkout at `/scratch/baumannsk/vista` (`vllm-inkling.service` runs
+`deploy/holly/vllm-inkling.sh` from there). The image bakes in the olcf-docs corpus from
 `Genesis-VISTA/vista-build-inputs`, the private repository CI's release builds use, at the
 commit CI pins:
 
@@ -118,22 +119,22 @@ alone).
 ```bash
 sudo systemctl stop vista
 sudo install -m 0644 deploy/holly/vista.env.example /scratch/vista/vista.env   # then edit, see below
-sudo install -m 0644 deploy/holly/vllm-beam.service /etc/systemd/system/
+sudo install -m 0644 deploy/holly/vllm-inkling.service deploy/holly/vllm-beam.service /etc/systemd/system/
 sudo install -m 0644 deploy/holly/vista.container /etc/containers/systemd/
 sudo systemctl daemon-reload
 sudo systemd-analyze verify /run/systemd/generator/vista.service
 sudo systemctl start vista
-sudo journalctl -u vista -u vllm-beam -f
+sudo journalctl -u vista -u vllm-inkling -f
 ```
 
-Beam takes a while to load; until it answers, VISTA is up and its server model unavailable.
+Inkling takes about 4 minutes to load; until it answers, VISTA is up and its server model unavailable.
 
 ## 6. Unprivileged, in its own user namespace
 
 Root's podman runs the unit, but the container has a user namespace of its own:
 `UIDMap=0:9000000:65536` and `GIDMap=` the same in `vista.container`. Its root is host uid
 9000000 and its `ubuntu` user (uid 1000) is host uid 9001000, so a process that escapes it is
-nobody on Holly. Host networking (Beam on `127.0.0.1:8100`), `/dev/kvm` (world-rw on Holly) and
+nobody on Holly. Host networking (the model on `127.0.0.1:8100`), `/dev/kvm` (world-rw on Holly) and
 the unit are unchanged; nothing needs linger. The first start after the change re-owns
 `/scratch/vista/data` and `/scratch/vista/secrets/slack` to 9001000 (`:U`; 1.1 GB on
 2026-12-03, a few seconds). The range is fixed rather than `UserNS=auto`, which would need a
@@ -147,7 +148,7 @@ sudo podman inspect vista --format '{{.HostConfig.IDMappings.UidMap}}'
 stat -c '%u %n' /scratch/vista/data
 ```
 
-then a chat that runs a command in the sandbox (it needs `/dev/kvm`) and reaches Beam.
+then a chat that runs a command in the sandbox (it needs `/dev/kvm`) and reaches the model.
 
 ## 7. Try it through a tunnel
 
@@ -166,8 +167,8 @@ ssh -N -L 3100:127.0.0.1:3100 -J baumannsk@hub.ccs.ornl.gov baumannsk@holly
 and open http://127.0.0.1:3100/vista/ui, signing in as `alice`; a private window as `bob`.
 Check: Settings → Research profile names each, neither sees the other's projects, a chat runs on
 the Server model, a dry-run Odo job submits with the user's own S3M token, and with
-`sudo systemctl stop vllm-beam` VISTA keeps serving and the model picker shows the server model
-unavailable (`sudo systemctl start vllm-beam` brings it back). Collaboration does not work here:
+`sudo systemctl stop vllm-inkling` VISTA keeps serving and the model picker shows the server model
+unavailable (`sudo systemctl start vllm-inkling` brings it back). Collaboration does not work here:
 the collaboration server accepts Obsidian's tokens, not the development sign-in's.
 
 Through the TLS front too (`VISTA_TLS_PORT=8443` in `vista.env`, which fronts the development
@@ -228,10 +229,16 @@ not lose work"). What a restart does to work in progress:
    commands were interrupted and watches resumed; a chat runs, and a watched job's conversation
    gets its result when the job ends.
 
-**Beam and the GPUs.** `vista.container` wants `vllm-beam.service`, so starting or restarting
-VISTA starts Beam too if it is stopped: about 70 GB on each of Holly's GPUs, which the rest of
-the team shares. To free them, `sudo systemctl stop vllm-beam`; VISTA keeps serving and shows the
-server model as unavailable until `sudo systemctl start vllm-beam`.
+**The server model and the GPUs.** `vista.container` wants `vllm-inkling.service`, so starting or
+restarting VISTA starts Inkling too if it is stopped: about 68 GB on GPU 0, which the rest of the
+team shares. To free it, `sudo systemctl stop vllm-inkling`; VISTA keeps serving and shows the
+server model as unavailable until `sudo systemctl start vllm-inkling`.
+
+To go back to Beam (about 70 GB on every GPU, so all 8 must be free apart from Inkling's),
+`sudo systemctl start vllm-beam`: the two units conflict, so it stops Inkling. While
+`VISTA_BACKEND_SERVER_INFERENCE_MODEL` is empty, VISTA takes up the new name within a minute,
+with no restart. Restarting VISTA starts Inkling again, and so stops Beam, unless
+`vista.container` names `vllm-beam.service` instead.
 
 **Back to the previous release**: `sudo podman tag localhost/vista-server:<old-tag>
 localhost/vista-server:latest` and `sudo systemctl restart vista`. The data stays as the new
@@ -372,7 +379,7 @@ Until Ansible owns them, the units and (unless root's image store was moved to `
 image are gone; `/scratch/vista`, its dataset and its snapshots are not.
 
 ```bash
-sudo install -m 0644 deploy/holly/vllm-beam.service /etc/systemd/system/
+sudo install -m 0644 deploy/holly/vllm-inkling.service deploy/holly/vllm-beam.service /etc/systemd/system/
 sudo install -m 0644 deploy/holly/vista.container deploy/holly/vista-front.container /etc/containers/systemd/
 sudo https_proxy=http://proxy.ccs.ornl.gov:3128 podman pull docker.io/library/nginx:1.28.0-alpine   # if root's store was emptied
 sudo install -m 0644 deploy/holly/vista-snapshot.service deploy/holly/vista-snapshot.timer /etc/systemd/system/

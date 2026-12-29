@@ -22,17 +22,18 @@ uses it yet.
 - **Needs:** entries 2, 3, 5 and 6.
 - **Status:** in use from the hosted install.
 
-## 2. Beam's unit
+## 2. The server model's unit
 
-- **What:** vLLM serving Beam on `127.0.0.1:8100`; VISTA wants it (`Wants=`), so starting VISTA
-  starts it, and it can be stopped alone.
-- **File:** `deploy/holly/vllm-beam.service` → `/etc/systemd/system/vllm-beam.service` (root,
-  0644), then `systemctl daemon-reload`. It runs `deploy/holly/vllm-beam.sh` from the checkout
+- **What:** vLLM serving Inkling 2 Mini on `127.0.0.1:8100`, on GPU 0; VISTA wants it (`Wants=`),
+  so starting VISTA starts it, and it can be stopped alone. It replaced `vllm-beam.service`,
+  which is optional: kept for going back to Beam, and never started by VISTA.
+- **File:** `deploy/holly/vllm-inkling.service` → `/etc/systemd/system/vllm-inkling.service` (root,
+  0644), then `systemctl daemon-reload`. It runs `deploy/holly/vllm-inkling.sh` from the checkout
   at `/scratch/baumannsk/vista` as `baumannsk`, which sources `/scratch/baumannsk/env.sh`.
-- **After a reboot:** `systemctl is-active vllm-beam`, then
-  `curl --noproxy '*' -s http://127.0.0.1:8100/v1/models` lists `beam` (it takes a while to
-  load).
-- **Status:** in use since the step-2 pilot.
+- **After a reboot:** `systemctl is-active vllm-inkling`, then
+  `curl --noproxy '*' -s http://127.0.0.1:8100/v1/models` lists `inkling-mini` (it takes
+  about 4 minutes to load).
+- **Status:** replaces Beam's unit, in use since the step-2 pilot.
 
 ## 3. The service's folder on `/scratch`
 
